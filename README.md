@@ -1,0 +1,86 @@
+# Raíz
+
+Una app personal de hábitos. Cada hábito es una rama y cada día cumplido, una hoja que puedes tocar para saber qué día fue. Funciona sin internet, no tiene cuentas ni publicidad y no envía nada a ninguna parte.
+
+- **Plan obligatorio:** «Si termino de almorzar, entonces leo 2 páginas».
+- **Tres respuestas:** Completo, Mínimo o No hoy. La mínima cuenta. «No hoy» no seca nada y hace crecer las raíces.
+- **Nunca dos seguidos:** perder un día no dice nada. Al segundo, un solo aviso.
+- **El árbol nunca muere:** una rama abandonada se seca un poco y reverdece al volver.
+
+## Usarla en el computador
+
+Necesitas [Node.js](https://nodejs.org). En Windows, doble clic en `ABRIR_RAIZ.bat`. En cualquier sistema:
+
+```
+npm run inicio
+```
+
+Abre <http://localhost:8530>. Desde Chrome o Edge puedes instalarla con el icono de la barra de direcciones.
+
+## Publicarla gratis en GitHub Pages
+
+Android solo instala una app web si está en una dirección `https`. GitHub Pages la da gratis.
+
+1. Crea una cuenta en <https://github.com> si no tienes.
+2. Crea un repositorio nuevo llamado `raiz`, **público** y vacío (sin README). El plan gratuito solo publica repositorios públicos. Ahí queda el código, nunca tus hábitos.
+3. En una terminal dentro de esta carpeta, cambia `TU-USUARIO` y ejecuta:
+
+   ```
+   git remote add origin https://github.com/TU-USUARIO/raiz.git
+   git push -u origin main
+   ```
+
+4. En GitHub: **Settings → Pages → Build and deployment**. En *Source* elige **Deploy from a branch**, rama `main`, carpeta `/ (root)`, y guarda.
+5. Espera uno o dos minutos. Tu app queda en `https://TU-USUARIO.github.io/raiz/`.
+
+**Para publicar un cambio:** sube el número de `VERSION` en `sw.js`, haz commit y `git push`. La app mostrará «Hay una versión nueva» con el botón Actualizar. Si no cambias ese número, el teléfono seguirá con la versión anterior.
+
+## Instalarla en Android
+
+1. Abre la dirección de GitHub Pages en **Chrome**.
+2. Toca **⋮ → Agregar a la pantalla principal → Instalar**. También aparece un botón Instalar dentro de la app después de marcar tu primer día.
+3. Ábrela desde el icono una vez con internet. Desde ahí funciona en modo avión.
+4. Si quieres el aviso con la app cerrada: **Ajustes → Avisos → Permitir avisos**.
+
+Mantén presionado el icono para ir directo a Marcar hoy, Ver el árbol o Revisión.
+
+### Sobre los avisos
+
+No hay servidor, así que Android decide cuándo despertar a Raíz. Suele hacerlo más si la usas seguido, y puede tardar un día o más. Es un mensaje sin sonido y se da una vez por ausencia. El aviso dentro de la app, en Hoy, es exacto siempre.
+
+## Tus datos
+
+- Están en la base del navegador (IndexedDB) de **ese** dispositivo y **esa** dirección. El teléfono y el computador no se sincronizan.
+- Para pasarlos: Ajustes → Exportar copia en uno, Importar copia en el otro. *Combinar* conserva lo más reciente de cada día.
+- La app recuerda cada semana guardar una copia. Súbela a tu nube.
+- Borrar los datos de navegación o desinstalar puede eliminarlos.
+
+## Detalles que conviene saber
+
+- El día termina a las 3 a. m. para que un turno tarde no lo parta. Se cambia en Ajustes.
+- Toca de nuevo la opción marcada para borrarla. Con las flechas de la fecha marcas días pasados.
+- Un hábito con historia no se elimina: se pone en pausa. No avisa, no se seca y conserva sus hojas.
+- Cambiar los días de un hábito rige desde hoy; no crea faltas en el pasado.
+
+## Pruebas
+
+```
+npm test                   # reglas, árbol y modo sin internet
+npm run test:navegador     # recorrido completo en Chrome real, con un perfil temporal
+```
+
+No hay dependencias que instalar. La segunda necesita Chrome o Edge.
+
+## Cómo está organizada
+
+| Archivo | Qué hace |
+|---|---|
+| `js/dominio.js` | Las reglas: planes, avisos, sequedad, patrones, copias. Funciones puras |
+| `js/arbol.js` | Convierte los registros en la forma del árbol |
+| `js/fechas.js` | Días, semanas y corte del día |
+| `js/db.js`, `js/estado.js` | IndexedDB y datos en memoria |
+| `js/escena.js`, `js/ui.js` | Dibujo del árbol en pantalla y piezas de interfaz |
+| `js/vistas/` | Una pantalla por archivo |
+| `js/sistema.js` | Instalar, avisos y copias |
+| `js/ideas.js` | Los hábitos sugeridos al empezar |
+| `sw.js` | Uso sin internet y aviso en segundo plano |
