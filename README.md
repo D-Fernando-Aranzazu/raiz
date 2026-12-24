@@ -10,6 +10,8 @@ Una app personal de hábitos. Cada hábito es una rama y cada día cumplido, una
 - **Una línea de hoy:** un diario de una frase. De noche, cada línea reciente es una luciérnaga que puedes tocar.
 - **Momento:** un temporizador tranquilo para empezar ya. Sigue contando aunque cierres la app.
 - **Cada rama por dentro:** toca el nombre de un hábito para ver cuánto llevas de verdad, tu semestre y tus notas.
+- **Volver es fácil:** tras varios días fuera hay un solo recado, y «Estuve fuera esos días» hace que no cuenten.
+- **Tus líneas:** en Revisión, todo lo que has escrito, por mes.
 - **Lo que se nota:** cuentas simples sobre tus datos. No aparecen hasta que haya días suficientes para sostenerlas.
 
 ## Usarla en el computador
@@ -63,10 +65,11 @@ No hay servidor, así que Android decide cuándo despertar a Raíz. Suele hacerl
 ## Detalles que conviene saber
 
 - El día termina a las 3 a. m. para que un turno tarde no lo parta. Se cambia en Ajustes.
-- Toca de nuevo la opción marcada para borrarla. Con las flechas de la fecha marcas días pasados.
+- Toca de nuevo la opción marcada para borrarla; sale un botón Deshacer. Lo ya marcado se pliega a un renglón cuando vuelves a entrar.
+- Con las flechas de la fecha marcas días pasados.
 - Un hábito con historia no se elimina: se pone en pausa. No avisa, no se seca y conserva sus hojas.
 - Cambiar los días de un hábito rige desde hoy; no crea faltas en el pasado.
-
+- Un momento cuenta para el día en que lo empezaste, aunque lo cierres después.
 - «Al menos 214 páginas» sale de sumar los textos de tu mínima y tu completa. Solo suma si empiezan por una cantidad, como «10 páginas» o «20 minutos».
 - El sonido al marcar viene apagado. Se enciende en Ajustes.
 - En Árbol, «Usar de fondo de pantalla» descarga una imagen con el cielo de esa hora.
@@ -95,5 +98,6 @@ No hay dependencias que instalar. La segunda necesita Chrome o Edge.
 | `js/escena.js`, `js/ui.js` | Dibujo del árbol en pantalla y piezas de interfaz |
 | `js/vistas/` | Una pantalla por archivo |
 | `js/sistema.js` | Instalar, avisos y copias |
+| `js/tema.js` | Pone el tema antes de pintar, para que no destelle |
 | `js/ideas.js` | Los hábitos sugeridos al empezar |
 | `sw.js` | Uso sin internet y aviso en segundo plano |
