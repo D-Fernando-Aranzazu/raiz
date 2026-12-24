@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "Raíz",
+  "short_name": "Raíz",
+  "description": "Tus hábitos como un árbol: cada hoja es un día tuyo.",
+  "lang": "es",
+  "dir": "ltr",
+  "start_url": "./index.html#hoy",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#232728",
+  "theme_color": "#232728",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Marcar hoy", "url": "./index.html#hoy", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Ver el árbol", "url": "./index.html#arbol", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] },
+    { "name": "Revisión de la semana", "url": "./index.html#revision", "icons": [{ "src": "iconos/icono-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+
+const raiz = new URL('../', import.meta.url);
+const sw = readFileSync(new URL('sw.js', raiz), 'utf8');
+const lista = [...sw.match(/const ARCHIVOS = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+
+test('el modo sin internet guarda todos los archivos de la app', () => {
+  const enDisco = ['js', 'js/vistas', 'css', 'iconos'].flatMap((c) =>
+    readdirSync(new URL(`${c}/`, raiz)).filter((f) => f.includes('.')).map((f) => `${c}/${f}`));
+  for (const f of enDisco) assert.ok(lista.includes(f), `falta ${f} en sw.js`);
+  for (const f of lista) assert.ok(f === './' || existsSync(new URL(f, raiz)), `${f} no existe`);
+});
+
+test('la app no llama a ningún servicio externo', () => {
+  for (const f of lista.filter((x) => /\.(js|css|html)$/.test(x))) {
+    const externas = readFileSync(new URL(f, raiz), 'utf8').replaceAll('http://www.w3.org/2000/svg', '').match(/https?:\/\/[^\s'"`]+/g);
+    assert.equal(externas, null, `${f}: ${externas}`);
+  }
+});
+
+test('manifest instalable, con rutas relativas para GitHub Pages', () => {
+  const m = JSON.parse(readFileSync(new URL('manifest.webmanifest', raiz), 'utf8'));
+  assert.ok(m.name && m.start_url.startsWith('./') && m.scope === './' && m.display === 'standalone');
+  assert.ok(m.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable'));
+  for (const i of m.icons) assert.ok(existsSync(new URL(i.src, raiz)));
+});
