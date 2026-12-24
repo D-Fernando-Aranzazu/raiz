@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as F from '../js/fechas.js';
+import * as D from '../js/dominio.js';
+
+const plan = { nombre: 'Leer', si: 'termino de almorzar', entonces: 'leo 2 páginas', minima: '2 páginas', completa: '10 páginas', dias: [0, 1, 2, 3, 4, 5, 6], umbral: 2 };
+const habito = (cambios = {}, hoy = '2026-01-05') =>
+  D.crearHabito({ ...plan, ...cambios }, { id: 'a', hoy, ranura: 0 });
+const reg = (fecha, estado = 'completo', nota = '', habitoId = 'a') =>
+  ({ clave: D.clave(habitoId, fecha), habito: habitoId, fecha, estado, nota, editado: 1 });
+const idx = (...r) => D.indexar(r);
+
+test('fechas: semana, mes bisiesto y corte del día', () => {
+  assert.equal(F.sumar('2026-02-28', 1), '2026-03-01');
+  assert.equal(F.lunesDe('2026-01-04'), '2025-12-29'); // domingo
+  assert.equal(F.diasDelMes('2028-02').length, 29);
+  assert.equal(F.moverMes('2026-01', -1), '2025-12');
+  assert.equal(F.diaDe(new Date(2026, 0, 7, 1, 30), 3), '2026-01-06');
+  assert.equal(F.diaDe(new Date(2026, 0, 7, 3, 0), 3), '2026-01-07');
+  assert.equal(F.esFecha('2026-02-30'), false);
+});
+
+test('el plan si-entonces es obligatorio y no repite las palabras', () => {
+  const { errores } = D.validarPlan({ nombre: 'Leer', si: '  ', entonces: '', dias: [] });
+  assert.deepEqual(Object.keys(errores).sort(), ['completa', 'dias', 'entonces', 'minima', 'si']);
+  const { valores } = D.validarPlan({ ...plan, si: 'Si termino de almorzar,', entonces: 'entonces leo 2 páginas.' });
+  assert.equal(D.frasePlan(valores), 'Si termino de almorzar, entonces leo 2 páginas.');
+  assert.equal(D.limpiarSi('siento sueño'), 'siento sueño');
+});
+
+test('reconoce una hora fija como señal', () => {
+  for (const t of ['son las 7:00', 'llego a las 8', 'dan las 6 pm']) assert.ok(D.pareceHora(t), t);
+  for (const t of ['termino de almorzar', 'leo 2 páginas a la mañana']) assert.ok(!D.pareceHora(t), t);
+});
+
+test('nunca dos seguidos: un día perdido calla, dos avisan', () => {
+  const h = habito();
+  assert.equal(D.aviso(h, idx(reg('2026-01-10')), '2026-01-12'), null);
+  assert.equal(D.aviso(h, idx(reg('2026-01-10')), '2026-01-13').dias, 2);
+  assert.equal(D.aviso(h, idx(reg('2026-01-10', 'minimo')), '2026-01-12'), null, 'la mínima cuenta');
+  assert.equal(D.aviso(h, idx(reg('2026-01-10'), reg('2026-01-13', 'no')), '2026-01-13'), null, 'ya respondió hoy');
+  assert.equal(D.aviso(h, idx(), '2026-01-06'), null, 'recién creado');
+});
+
+test('en días fijos solo cuentan los días previstos', () => {
+  const h = habito({ dias: [1, 3, 5] }); // lunes, miércoles, viernes
+  const i = idx(reg('2026-01-05'));
+  assert.equal(D.aviso(h, i, '2026-01-09'), null); // solo faltó el miércoles
+  assert.equal(D.aviso(h, i, '2026-01-10'), null); // sábado: no toca
+  assert.equal(D.aviso(h, i, '2026-01-12').dias, 2);
+});
+
+test('"cuando pueda" respeta su propio plazo', () => {
+  const h = habito({ dias: null, umbral: 7 });
+  assert.equal(D.aviso(h, idx(reg('2026-01-05')), '2026-01-12'), null);
+  assert.ok(D.aviso(h, idx(reg('2026-01-05')), '2026-01-13'));
+});
+
+test('una pausa y un cambio de días no crean faltas en el pasado', () => {
+  let h = D.pausar(habito(), '2026-01-07');
+  assert.equal(D.aplica(h, '2026-01-10'), false);
+  h = D.reanudar(h, '2026-01-20');
+  assert.equal(D.faltasSeguidas(h, idx(reg('2026-01-06')), '2026-01-21'), 1);
+  const m = D.editarHabito(habito({ dias: [1] }), { ...plan }, '2026-01-10');
+  assert.equal(D.faltasSeguidas(m, idx(reg('2026-01-05')), '2026-01-11'), 1);
+  assert.equal(D.aplica(m, '2026-01-07'), false);
+});
+
+test('las hojas se secan despacio, con tope, y reverdecen al volver', () => {
+  const h = habito();
+  const r = reg('2026-01-05');
+  assert.equal(D.sequedad(h, idx(r), '2026-01-08'), 0);
+  assert.ok(D.sequedad(h, idx(r), '2026-01-10') > 0);
+  assert.equal(D.sequedad(h, idx(r), '2026-12-31'), 0.75);
+  const vuelve = D.sequedad(h, idx(r, reg('2026-12-31', 'minimo')), '2026-12-31');
+  assert.equal(vuelve, 0.5);
+  const honesto = ['06', '07', '08', '09', '10'].map((d) => reg(`2026-01-${d}`, 'no'));
+  assert.equal(D.sequedad(h, idx(r, ...honesto), '2026-01-11'), 0, '«No hoy» no seca');
+});
+
+test('avisos futuros para el service worker', () => {
+  const [a] = D.proximosAvisos([habito()], idx(reg('2026-01-06')), '2026-01-06');
+  assert.equal(a.fecha, '2026-01-09');
+  assert.match(a.texto, /Van dos días sin Leer. Hoy basta con: 2 páginas/);
+  assert.deepEqual(D.proximosAvisos([D.pausar(habito(), '2026-01-06')], idx(), '2026-01-06'), []);
+});
+
+test('promedio por día usa solo semanas completas', () => {
+  const r = [reg('2026-01-05'), reg('2026-01-12'), reg('2026-01-13', 'no'), reg('2026-01-19')];
+  assert.equal(D.promedioPorDia(r, '2026-01-14'), null);
+  const p = D.promedioPorDia(r, '2026-01-20');
+  assert.equal(p.semanas, 2);
+  assert.equal(p.promedios[1], 1);
+  assert.equal(p.promedios[2], 0);
+});
+
+test('tendencias pone primero lo que se cae', () => {
+  const a = habito();
+  const b = { ...habito(), id: 'b' };
+  const r = [];
+  for (let i = 1; i <= 56; i++) {
+    const f = F.sumar('2026-03-31', -i);
+    if (i > 28) r.push(reg(f));
+    r.push(reg(f, 'minimo', '', 'b'));
+  }
+  const t = D.tendencias([b, a], D.indexar(r), '2026-03-31');
+  assert.deepEqual(t.map((x) => [x.habito.id, x.rumbo]), [['a', 'cae'], ['b', 'igual']]);
+  assert.deepEqual(t[0].ahora, { previstos: 28, cumplidos: 0 });
+});
+
+test('la revisión se ofrece domingo, lunes y martes, y luego se deja pasar', () => {
+  const r = [reg('2026-01-07')];
+  assert.equal(D.revisionPendiente([], r, '2026-01-10'), null);
+  assert.equal(D.revisionPendiente([], r, '2026-01-11'), '2026-01-05');
+  assert.equal(D.revisionPendiente([], r, '2026-01-13'), '2026-01-05');
+  assert.equal(D.revisionPendiente([], r, '2026-01-14'), null);
+  assert.equal(D.revisionPendiente([{ semana: '2026-01-05' }], r, '2026-01-11'), null);
+  assert.equal(D.revisionPendiente([], [], '2026-01-11'), null);
+});
+
+test('el respaldo se recuerda cada semana y se puede posponer', () => {
+  const r = [reg('2026-01-05')];
+  assert.equal(D.tocaRespaldo({}, r, '2026-01-11'), false);
+  assert.equal(D.tocaRespaldo({}, r, '2026-01-12'), true);
+  assert.equal(D.tocaRespaldo({ posponerRespaldo: '2026-01-14' }, r, '2026-01-12'), false);
+  assert.equal(D.tocaRespaldo({ ultimoRespaldo: '2026-01-12' }, r, '2026-01-18'), false);
+});
+
+test('exportar e importar devuelve lo mismo', () => {
+  const datos = { habitos: [habito()], registros: [reg('2026-01-05', 'no', 'turno doble')], revisiones: [{ semana: '2026-01-05', funciono: 'a', noFunciono: 'b', ajuste: 'c', editado: 3 }] };
+  const { omitidos, ...vuelta } = D.leerCopia(JSON.stringify(D.armarCopia(datos, 'x')));
+  assert.deepEqual(vuelta, datos);
+  assert.equal(omitidos, 0);
+});
+
+test('importar rechaza archivos ajenos o dañados', () => {
+  assert.throws(() => D.leerCopia('hola'), /JSON válido/);
+  assert.throws(() => D.leerCopia('{"a":1}'), /no es una copia/);
+  assert.throws(() => D.leerCopia('{"app":"raiz","version":9,"habitos":[],"registros":[]}'), /más nueva/);
+  assert.throws(() => D.leerCopia('{"app":"raiz","version":1,"habitos":[{}],"registros":[]}'), /dañado/);
+  const c = D.leerCopia(JSON.stringify({ app: 'raiz', version: 1, habitos: [habito()], registros: [reg('2026-99-99'), { ...reg('2026-01-05'), habito: 'z' }] }));
+  assert.equal(c.omitidos, 2);
+});
+
+test('combinar conserva lo más reciente y no repite ramas', () => {
+  const a = { habitos: [habito()], registros: [{ ...reg('2026-01-05'), editado: 5 }], revisiones: [] };
+  const b = { habitos: [{ ...habito(), id: 'b' }], registros: [{ ...reg('2026-01-05', 'no'), editado: 2 }, reg('2026-01-06')], revisiones: [] };
+  const c = D.combinar(a, b);
+  assert.deepEqual(c.habitos.map((h) => h.ranura), [0, 1]);
+  assert.equal(c.registros.length, 2);
+  assert.equal(c.registros[0].estado, 'completo');
+});
+
+test('el recuerdo sale de notas de hace al menos una semana', () => {
+  assert.equal(D.recuerdo([reg('2026-01-10', 'completo', 'hoy')], '2026-01-12'), null);
+  const r = [reg('2026-01-01', 'completo', 'x'), reg('2026-01-05', 'completo', 'siete')];
+  assert.equal(D.recuerdo(r, '2026-01-12').nota, 'siete');
+});
