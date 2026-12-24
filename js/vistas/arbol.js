@@ -5,7 +5,7 @@ import { arribos as misArribos, datos, hoy as diaActual } from '../estado.js';
 import { contarHojas, crearEscena } from '../escena.js';
 import { diferencia, fechaLarga, relativa, sumar } from '../fechas.js';
 import { guardarFondo } from '../fondo.js';
-import { AVES } from '../aves.js';
+import { AVES, marco } from '../aves.js';
 import { llegadas } from '../visitantes.js';
 import { h, icono, svg } from '../ui.js';
 import { contarTocado } from './hoy.js';
@@ -100,7 +100,7 @@ export function vistaArbol({ parametros }) {
     ramas.length ? h('div', { class: 'ramas', role: 'group', 'aria-label': 'Ramas' }, ramas)
       : h('p', { class: 'vacio' }, 'Todavía es solo un tallo. La primera rama sale con tu primer hábito.'),
     arribos.size > 0 && !ejemplo && h('a', { class: 'al-cuaderno', href: '#cuaderno' },
-      h('span', { class: 'fila-aves', 'aria-hidden': 'true' }, [...arribos.keys()].slice(-5).map((id) => svg(AVES[id](), { viewBox: '-22 -23 44 32' }))),
+      h('span', { class: 'fila-aves', 'aria-hidden': 'true' }, [...arribos.keys()].slice(-5).map((id) => svg(AVES[id](), { viewBox: marco(id) }))),
       h('span', {}, 'Cuaderno de campo'), icono('adelante')),
     base.registros.length > 0 && h('button', { type: 'button', class: 'boton con-icono', id: 'fondo', onclick: () => guardarFondo(fuente, hoy) }, icono('imagen'), 'Usar de fondo de pantalla'),
     h('details', { class: 'plegado' }, h('summary', {}, 'Cómo se lee'),

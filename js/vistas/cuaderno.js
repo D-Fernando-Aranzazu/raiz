@@ -1,11 +1,9 @@
 // Cuaderno de campo: quién ha llegado al árbol, cuándo y por qué.
-import { AVES } from '../aves.js';
+import { AVES, marco } from '../aves.js';
 import { arribos, conocer, hoy as diaActual, porConocer } from '../estado.js';
 import { fechaLarga } from '../fechas.js';
 import { VISITANTES, visitasDe } from '../visitantes.js';
 import { h, icono, svg } from '../ui.js';
-
-const VISTA = '-22 -23 44 34';
 
 export function vistaCuaderno({ parametros }) {
   const hoy = diaActual();
@@ -20,7 +18,7 @@ export function vistaCuaderno({ parametros }) {
   const orden = elegido ? [elegido, ...llegados.filter((v) => v !== elegido)] : llegados;
 
   const ficha = (v) => h('article', { class: `ficha${nuevos.includes(v.id) ? ' nueva-ficha' : ''}`, id: `ave-${v.id}` },
-    svg(AVES[v.id](), { viewBox: VISTA, role: 'img', 'aria-label': `Dibujo de ${v.nombre}` }),
+    svg(AVES[v.id](), { viewBox: marco(v.id), role: 'img', 'aria-label': `Dibujo de ${v.nombre}` }),
     h('div', {},
       h('h2', {}, v.nombre), h('p', { class: 'cientifico' }, v.cientifico),
       h('p', {}, v.motivo), h('p', { class: 'nota' }, v.dato),
@@ -34,6 +32,6 @@ export function vistaCuaderno({ parametros }) {
         : 'Las aves llegan solas, por cosas que haces. La primera viene con tu primera hoja.'),
       orden.map(ficha),
       faltan.length > 0 && h('section', {}, h('h2', {}, 'Todavía por ahí'),
-        h('ul', { class: 'siluetas' }, faltan.map((v) => h('li', {}, svg(AVES[v.id](), { viewBox: VISTA, 'aria-hidden': 'true' }), h('span', {}, v.pista)))))),
+        h('ul', { class: 'siluetas' }, faltan.map((v) => h('li', {}, svg(AVES[v.id](), { viewBox: marco(v.id), 'aria-hidden': 'true' }), h('span', {}, v.pista)))))),
   };
 }

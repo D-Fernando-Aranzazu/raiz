@@ -12,7 +12,7 @@ import { instalacion, exportar } from '../sistema.js';
 
 /** Lo marcado en esta visita sigue abierto; al volver a entrar, se pliega. */
 const recientes = new Set();
-let ocupado = false;
+let cola = Promise.resolve();
 let ultimoToque = { boton: '', cuando: 0 };
 
 const OPCIONES = [
@@ -108,18 +108,18 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
   const regreso = avisos.size >= 2;
   if (esHoy) lista.append(...recados(hoy, repintar, regreso && [...avisos.values()][0]));
 
-  const marcarYPintar = async (habito, estado) => {
+  const marcarYPintar = (habito, estado, cuando) => {
     const clave = D.clave(habito.id, fecha);
     const boton = `${estado}|${clave}`;
-    const cuando = performance.now();
     // Un toque doble no debe marcar y borrar enseguida.
-    if (ocupado || (ultimoToque.boton === boton && cuando - ultimoToque.cuando < 450)) return;
+    if (ultimoToque.boton === boton && cuando - ultimoToque.cuando < 450) return;
     ultimoToque = { boton, cuando };
+    // Los toques se atienden en fila: marcar dos hábitos muy rápido no pierde ninguno.
+    cola = cola.catch(() => {}).then(() => aplicar(habito, estado, clave));
+  };
+  const aplicar = async (habito, estado, clave) => {
     const nuevo = datos.indice.get(clave)?.estado === estado ? null : estado; // Tocar otra vez lo mismo lo borra.
-    ocupado = true;
-    let llego;
-    let previo;
-    try { ({ llego, previo } = await marcar(habito.id, fecha, nuevo)); } finally { ocupado = false; }
+    const { llego, previo } = await marcar(habito.id, fecha, nuevo);
     if (nuevo) recientes.add(clave); else recientes.delete(clave);
     if (!nuevo && previo) avisar(previo.nota ? 'Marca y nota borradas.' : 'Marca borrada.', { texto: 'Deshacer', hacer: async () => { await poner(clave, previo); recientes.add(clave); repintar(); } }, 9000);
     if (nuevo && nuevo !== 'no') {
@@ -173,7 +173,7 @@ function fila(x, fecha, esHoy, alMarcar, a) {
   const opciones = h('div', { class: 'opciones', role: 'group', 'aria-labelledby': titulo }, OPCIONES.map(([estado, texto, detalle]) =>
     h('button', {
       type: 'button', id: `${estado}-${x.id}`, class: `opcion ${estado}`,
-      'aria-pressed': String(r?.estado === estado), onclick: () => alMarcar(x, estado),
+      'aria-pressed': String(r?.estado === estado), onclick: (e) => alMarcar(x, estado, e.timeStamp),
     }, h('span', { class: 'opcion-nombre' }, marca(estado), texto), h('small', {}, detalle(x)))));
 
   if (r && !recientes.has(r.clave)) {

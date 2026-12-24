@@ -58,7 +58,7 @@ function mes(parametros, hoy, ir) {
   const huecos = (diaSemana(dias[0]) + 6) % 7;
   return h('section', {},
     pasador(nombreMes(m), enlace(moverMes(m, -1)), siguiente <= hoy.slice(0, 7) ? enlace(siguiente) : null, ir),
-    h('p', { class: 'filtro' }, h('label', { for: 'filtro-habito' }, 'Ver '),
+    h('p', { class: 'filtro' }, h('label', { for: 'filtro-habito' }, 'Ver'),
       h('select', { id: 'filtro-habito', onchange: (e) => ir(enlace(m, e.target.value)) },
         h('option', { value: '' }, 'todos los hábitos'), datos.habitos.map((x) => h('option', { value: x.id, selected: x === elegido }, x.nombre)))),
     h('div', { class: 'calendario' },

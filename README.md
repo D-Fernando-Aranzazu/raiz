@@ -40,7 +40,7 @@ Android solo instala una app web si está en una dirección `https`. GitHub Page
 4. En GitHub: **Settings → Pages → Build and deployment**. En *Source* elige **Deploy from a branch**, rama `main`, carpeta `/ (root)`, y guarda.
 5. Espera uno o dos minutos. Tu app queda en `https://TU-USUARIO.github.io/raiz/`.
 
-**Para publicar un cambio:** sube el número de `VERSION` en `sw.js`, haz commit y `git push`. La app mostrará «Hay una versión nueva» con el botón Actualizar. Si no cambias ese número, el teléfono seguirá con la versión anterior.
+**Para publicar un cambio:** sube el número de versión en `sw.js`, `js/vistas/ajustes.js` y `package.json`, haz commit y `git push`. La app mostrará «Hay una versión nueva» con el botón Actualizar. Si no cambias ese número, el teléfono seguirá con la versión anterior.
 
 ## Instalarla en Android
 

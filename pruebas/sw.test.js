@@ -20,6 +20,12 @@ test('la app no llama a ningún servicio externo', () => {
   }
 });
 
+test('la versión es la misma en los tres sitios', () => {
+  const v = sw.match(/const VERSION = '([^']+)'/)[1];
+  assert.equal(JSON.parse(readFileSync(new URL('package.json', raiz), 'utf8')).version, v);
+  assert.equal(readFileSync(new URL('js/vistas/ajustes.js', raiz), 'utf8').match(/export const VERSION = '([^']+)'/)[1], v);
+});
+
 test('manifest instalable, con rutas relativas para GitHub Pages', () => {
   const m = JSON.parse(readFileSync(new URL('manifest.webmanifest', raiz), 'utf8'));
   assert.ok(m.name && m.start_url.startsWith('./') && m.scope === './' && m.display === 'standalone');

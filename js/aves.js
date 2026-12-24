@@ -17,6 +17,22 @@ const cola = (color, largo, ancho = 1.5) => p(color, `M-5-7L${-6 - largo}-${3.2 
 const pajaro = ({ cuerpo, vientre, ala, cabeza = cuerpo, pico: cp = '#7a7268', largo = 6, extra = '', antes = '', lpico, apico }) =>
   cola(ala, largo) + antes + patas() + p(cuerpo, CUERPO) + p(vientre, VIENTRE) + c(cabeza, 4.8, -12, 3.7) + p(ala, ALA) + pico(cp, lpico, apico) + extra + ojo();
 
+// Caja real de cada dibujo: x, y, ancho, alto (medidas en Chrome con getBBox).
+const CAJAS = {
+  copeton: [-12, -18, 23.2, 18], azulejo: [-12.5, -15.7, 23.7, 15.7], mirla: [-14.5, -15.7, 26.3, 15.7],
+  toche: [-14, -15.7, 26, 15.7], tucaneta: [-14.5, -15.7, 31.1, 15.7], gallito: [-10, -18.9, 20.4, 18.9],
+  barranquero: [-18.8, -15.7, 31.4, 24.5], carpintero: [-19.5, -18.7, 24.1, 27.7], colibri: [-12, -19.1, 28, 18.1],
+  currucutu: [-6, -19.5, 12, 19.5], morfo: [-12.2, -16.4, 24.3, 15.2], condor: [-22.5, -12.3, 45, 12.3],
+};
+
+/** viewBox de proporción 4:3 con el ave en el centro, para el cuaderno. */
+export function marco(id) {
+  const [x, y, w, h] = CAJAS[id];
+  const ancho = Math.max(30, w * 1.12, h * 1.12 * (4 / 3));
+  const alto = ancho * 0.75;
+  return [x + w / 2 - ancho / 2, y + h / 2 - alto / 2, ancho, alto].map((n) => n.toFixed(1)).join(' ');
+}
+
 export const AVES = {
   copeton: () => pajaro({
     cuerpo: '#94806a', vientre: '#cfc8bb', ala: '#6f5b48', cabeza: '#8b8a86', largo: 6,

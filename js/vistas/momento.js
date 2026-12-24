@@ -9,7 +9,8 @@ import { avisar, h, icono, svg } from '../ui.js';
 import { presentar } from './hoy.js';
 
 const HOJA = `<g class="abre"><path class="mitad" d="M0 0C-34-18-40-66 0-112Z"/><path class="mitad otra" d="M0 0C34-18 40-66 0-112Z"/>
-  <path class="nervio" d="M0 0V-104M0-26L-15-39M0-26L15-39M0-50L-17-64M0-50L17-64M0-74L-12-85M0-74L12-85"/></g><path class="tallo" d="M0 0C2 14 0 24-6 34"/>`;
+  <path class="nervio" d="M0 0V-104M0-26L-15-39M0-26L15-39M0-50L-17-64M0-50L17-64M0-74L-12-85M0-74L12-85"/></g><path class="tallo" d="M-1.700-1C1 12 0 25-8 37H-2.500C5 25 4.500 11 1.700-1Z"/>
+  <path class="mitad-fija" d="M2.400 13C6 4 14 2 23 1C21 10 13 17 2 16Z"/><path class="mitad-fija otra" d="M1 22C-4 15-11 13-19 14C-16 22-8 27 0 25Z"/>`;
 
 export function vistaMomento({ id, ir, repintar, origen }) {
   const x = datos.habitos.find((y) => y.id === id);
@@ -32,7 +33,11 @@ export function vistaMomento({ id, ir, repintar, origen }) {
     hoja, zona);
 
   async function mantenerEncendida() {
-    try { pantalla = await navigator.wakeLock?.request('screen'); } catch { /* Con poca batería el teléfono no lo permite. */ }
+    try {
+      const permiso = await navigator.wakeLock?.request('screen');
+      // Pudo terminar o cerrarse mientras el teléfono respondía.
+      if (reloj) pantalla = permiso; else permiso?.release();
+    } catch { /* Con poca batería el teléfono no lo permite. */ }
   }
   function preparar() {
     abrir(0);
@@ -59,14 +64,20 @@ export function vistaMomento({ id, ir, repintar, origen }) {
       if (falta.textContent !== t) falta.textContent = t;
     };
     latido();
-    if (p1() < 1) reloj = setInterval(latido, 1000);
+    if (p1() >= 1) return;
+    reloj = setInterval(latido, 1000);
     mantenerEncendida();
   }
   const p1 = () => (Date.now() - activo.inicio) / (activo.minutos * 60000);
 
-  function terminar(completo) {
+  function soltar() {
     clearInterval(reloj);
+    reloj = 0;
     pantalla?.release();
+    pantalla = null;
+  }
+  function terminar(completo) {
+    soltar();
     const reciente = completo && p1() < 1.05;
     if (reciente) { tocarFinal(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([20, 90, 20]); }
     // Cuenta para el día en que empezó, aunque se cierre después de medianoche o al otro día.
@@ -95,5 +106,5 @@ export function vistaMomento({ id, ir, repintar, origen }) {
   const alVolver = () => { if (!document.hidden && reloj) mantenerEncendida(); };
   document.addEventListener('visibilitychange', alVolver);
   if (activo) correr(); else preparar();
-  return { nodo, alSalir: () => { clearInterval(reloj); pantalla?.release(); document.removeEventListener('visibilitychange', alVolver); } };
+  return { nodo, alSalir: () => { soltar(); document.removeEventListener('visibilitychange', alVolver); } };
 }

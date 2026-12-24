@@ -585,6 +585,15 @@ async function regresos() {
     assert.ok(await js(`return document.querySelector('#minimo-entrenar').ariaPressed === 'true'`));
   });
 
+  await paso('marcar dos hábitos muy seguido no pierde ninguno', async () => {
+    await espera(500);
+    await js(`for (const id of ['minimo-entrenar', 'completo-estudiar']) document.getElementById(id).click();`);
+    await hasta(`document.querySelector('#completo-estudiar[aria-pressed=true]') && document.querySelector('#minimo-entrenar[aria-pressed=false]')`);
+    await espera(500);
+    await js(`for (const id of ['minimo-entrenar', 'completo-estudiar']) document.getElementById(id).click();`);
+    await hasta(`document.querySelector('#minimo-entrenar[aria-pressed=true]') && document.querySelector('#completo-estudiar[aria-pressed=false]')`);
+  });
+
   await paso('«Lo demás, hoy no» aparece solo si ayuda, y se deshace', async () => {
     assert.equal(await js(`return document.querySelector('#lo-demas')`), null, 'queda uno solo');
     await espera(500);

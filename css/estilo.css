@@ -404,13 +404,13 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
 .con-icono { gap: 8px; }
 .con-icono .icono { width: 20px; height: 20px; }
 .ficha { display: grid; grid-template-columns: 124px 1fr; gap: 16px; align-items: start; padding: 16px 0; border-top: 1px solid var(--linea); }
-.ficha > svg { width: 124px; height: 96px; }
+.ficha > svg { width: 124px; height: 93px; }
 .ficha > div { display: grid; gap: 5px; }
 .cientifico { font: italic 400 .95rem var(--serifa); color: var(--suave); margin-top: -4px; }
 .nueva-ficha > svg { animation: llegar 1.4s cubic-bezier(.2, .7, .3, 1) both; }
 .siluetas { display: grid; gap: 4px; }
 .siluetas li { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; color: var(--suave); min-height: 56px; }
-.siluetas svg { width: 64px; height: 46px; filter: brightness(0) invert(.5); opacity: .55; }
+.siluetas svg { width: 64px; height: 48px; filter: brightness(0) invert(.5); opacity: .55; }
 .siluetas svg *, .ficha svg * { animation-play-state: paused; }
 
 /* ---------- 2.0: rama ---------- */
@@ -434,12 +434,14 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
 .momento { min-height: calc(100svh - var(--menu)); max-width: 520px; margin: 0 auto; grid-template-columns: minmax(0, 1fr); padding: calc(20px + env(safe-area-inset-top)) 20px 28px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 12px; }
 .momento .barra { justify-self: start; }
 .hoja-momento { --p: 0; height: min(46svh, 380px); align-self: center; }
-.hoja-momento .abre { transform: scale(calc(.3 + .7 * var(--p))); transition: transform 1s linear; }
-.hoja-momento .mitad { fill: var(--hoja-0); transform: scaleX(calc(.16 + .84 * var(--p))); transition: transform 1s linear; }
+.hoja-momento .abre { transform: scale(calc(.4 + .6 * var(--p))); transition: transform 1s linear; }
+.hoja-momento .mitad { fill: var(--hoja-0); transform: scaleX(calc(.3 + .7 * var(--p))); transition: transform 1s linear; }
 .hoja-momento .otra { fill: var(--hoja-1); }
 .hoja-momento path { transform-origin: 0 0; }
 .hoja-momento .nervio { transform: scaleX(calc(.1 + .9 * var(--p))); transition: transform 1s linear; fill: none; stroke: var(--hoja-2); stroke-width: 1.6; stroke-linecap: round; opacity: var(--p); }
-.hoja-momento .tallo { fill: none; stroke: var(--madera); stroke-width: 4; stroke-linecap: round; }
+.hoja-momento .tallo { fill: var(--tallo); }
+.hoja-momento .mitad-fija { fill: var(--hoja-2); }
+.hoja-momento .mitad-fija.otra { fill: var(--hoja-0); }
 .zona-momento { display: grid; justify-items: center; gap: 16px; text-align: center; width: 100%; }
 .zona-momento .segmentos { width: 100%; }
 .zona-momento .segmentos button { padding: 0 2px; white-space: nowrap; }
@@ -489,6 +491,32 @@ h1:focus, .zona-momento h2:focus { outline: none; }
 .lineas a { display: inline-block; color: var(--suave); font-size: .9rem; padding-block: 4px; }
 .lineas p { font-size: 1.05rem; line-height: 1.5; white-space: pre-line; }
 .editar-revision { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Un solo renglón bajo lo que se escribe: el del campo ya separa. */
+.linea-dia, .habito:not(.plegada):has(> .campo-nota) { border-bottom: 0; }
+
+/* Sin palabras sueltas al final del párrafo. */
+p, li, dd, small, .plegada-texto { text-wrap: pretty; }
+
+/* Con la letra del teléfono muy grande, el título no pisa el árbol ni el menú se junta. */
+.cabecera h1 { font-size: min(1.05rem, 5.4vw); }
+.cabecera h1:first-child { font-size: min(1.5rem, 9vw); }
+.pantalla-rama .cabecera h1 { font-size: min(1.35rem, 8vw); }
+@media (max-width: 899px) { #menu a { font-size: min(.8rem, 4.6vw); } }
+
+.filtro { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.version { text-align: center; padding-top: 10px; }
+
+/* Lo que se toca responde de inmediato, antes de que termine de guardarse. */
+.boton, .redondo, .segmentos button, .dia, .fecha, .rama { transition: transform .12s, background-color .18s; }
+.opcion { transition: transform .12s, background-color .18s, opacity .18s; }
+:is(.boton, .redondo, .opcion, .segmentos button, .dia, a.fecha):active:not(:disabled) { transform: scale(.96); }
+@media (hover: hover) {
+  :is(.boton, .redondo, .opcion, .segmentos button, .dia, a.fecha, .rama):hover:not(:disabled) {
+    background-image: linear-gradient(color-mix(in srgb, var(--texto) 8%, transparent) 0 0);
+  }
+  #menu a:hover { color: var(--texto); }
+}
 
 /* Al bajar, el encabezado se va y el árbol se queda. En pantallas cortas cede más. */
 html:has(.con-escena) { scroll-padding-top: calc(42svh - 30px); }

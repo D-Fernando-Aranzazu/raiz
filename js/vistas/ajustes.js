@@ -6,6 +6,9 @@ import { activarAvisos, apagarAvisos, cuidarDatos, datosCuidados, estadoAvisos, 
 import { tocarPrueba } from '../sonido.js';
 import { avisar, h, icono, preguntar } from '../ui.js';
 
+/** La misma de sw.js y package.json; una prueba lo vigila. */
+export const VERSION = '2.1.1';
+
 export const aplicarTema = () => globalThis.ponerTema(datos.meta.tema ?? 'oscuro');
 const cuantos = (d) => `${d.habitos.length} ${d.habitos.length === 1 ? 'hábito' : 'hábitos'} y ${d.registros.length} ${d.registros.length === 1 ? 'día marcado' : 'días marcados'}`;
 
@@ -77,6 +80,7 @@ export function vistaAjustes({ repintar, origen }) {
         h('p', {}, 'Una nota corta de madera. Cada rama tiene la suya.'),
         h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Sonido' }, [[false, 'Apagado'], [true, 'Encendido']].map(([v, t]) =>
           h('button', { type: 'button', id: `sonido-${v}`, 'aria-pressed': String(Boolean(datos.meta.sonido) === v), onclick: async () => { await ajustar('sonido', v); if (v) tocarPrueba(); repintar(); } }, t)))),
-      instalacion.disponible() && h('section', {}, h('h2', {}, 'Instalar'), h('button', { type: 'button', class: 'boton', onclick: async () => { await instalacion.pedir(); repintar(); } }, 'Poner en la pantalla de inicio'))),
+      instalacion.disponible() && h('section', {}, h('h2', {}, 'Instalar'), h('button', { type: 'button', class: 'boton', onclick: async () => { await instalacion.pedir(); repintar(); } }, 'Poner en la pantalla de inicio')),
+      h('p', { class: 'nota version' }, `Raíz ${VERSION}`)),
   };
 }
