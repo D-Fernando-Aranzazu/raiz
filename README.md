@@ -6,6 +6,11 @@ Una app personal de hábitos. Cada hábito es una rama y cada día cumplido, una
 - **Tres respuestas:** Completo, Mínimo o No hoy. La mínima cuenta. «No hoy» no seca nada y hace crecer las raíces.
 - **Nunca dos seguidos:** perder un día no dice nada. Al segundo, un solo aviso.
 - **El árbol nunca muere:** una rama abandonada se seca un poco y reverdece al volver.
+- **Visitantes:** doce animales de Colombia llegan por cosas que haces, como volver después de una ausencia. Cada día se posan unos distintos. Los que llegan se quedan.
+- **Una línea de hoy:** un diario de una frase. De noche, cada línea reciente es una luciérnaga que puedes tocar.
+- **Momento:** un temporizador tranquilo para empezar ya. Sigue contando aunque cierres la app.
+- **Cada rama por dentro:** toca el nombre de un hábito para ver cuánto llevas de verdad, tu semestre y tus notas.
+- **Lo que se nota:** cuentas simples sobre tus datos. No aparecen hasta que haya días suficientes para sostenerlas.
 
 ## Usarla en el computador
 
@@ -62,6 +67,11 @@ No hay servidor, así que Android decide cuándo despertar a Raíz. Suele hacerl
 - Un hábito con historia no se elimina: se pone en pausa. No avisa, no se seca y conserva sus hojas.
 - Cambiar los días de un hábito rige desde hoy; no crea faltas en el pasado.
 
+- «Al menos 214 páginas» sale de sumar los textos de tu mínima y tu completa. Solo suma si empiezan por una cantidad, como «10 páginas» o «20 minutos».
+- El sonido al marcar viene apagado. Se enciende en Ajustes.
+- En Árbol, «Usar de fondo de pantalla» descarga una imagen con el cielo de esa hora.
+- Pasar de la versión 1 a la 2 conserva los datos, y las copias viejas se siguen pudiendo importar.
+
 ## Pruebas
 
 ```
@@ -77,6 +87,9 @@ No hay dependencias que instalar. La segunda necesita Chrome o Edge.
 |---|---|
 | `js/dominio.js` | Las reglas: planes, avisos, sequedad, patrones, copias. Funciones puras |
 | `js/arbol.js` | Convierte los registros en la forma del árbol |
+| `js/visitantes.js`, `js/aves.js` | Quién llega y por qué, y sus dibujos |
+| `js/miradas.js` | Totales, observaciones y la pregunta del día |
+| `js/fondo.js`, `js/sonido.js` | Imagen para fondo de pantalla y nota al marcar |
 | `js/fechas.js` | Días, semanas y corte del día |
 | `js/db.js`, `js/estado.js` | IndexedDB y datos en memoria |
 | `js/escena.js`, `js/ui.js` | Dibujo del árbol en pantalla y piezas de interfaz |

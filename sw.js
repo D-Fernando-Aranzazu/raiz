@@ -1,14 +1,15 @@
 // Service worker: guarda la app para usarla sin internet y, si el navegador lo
 // permite, da el aviso de "nunca dos seguidos" con la app cerrada.
 // Al publicar cambios, sube este número: así el teléfono sabe que hay algo nuevo.
-const VERSION = '1.0.0';
+const VERSION = '2.0.0';
 const CACHE = `raiz-${VERSION}`;
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilo.css',
-  'js/app.js', 'js/arbol.js', 'js/db.js', 'js/dominio.js', 'js/ejemplo.js', 'js/escena.js',
-  'js/estado.js', 'js/fechas.js', 'js/ideas.js', 'js/sistema.js', 'js/ui.js',
-  'js/vistas/ajustes.js', 'js/vistas/arbol.js', 'js/vistas/habito.js', 'js/vistas/hoy.js',
-  'js/vistas/patrones.js', 'js/vistas/revision.js',
+  'js/app.js', 'js/arbol.js', 'js/aves.js', 'js/db.js', 'js/dominio.js', 'js/ejemplo.js', 'js/escena.js',
+  'js/estado.js', 'js/fechas.js', 'js/fondo.js', 'js/ideas.js', 'js/miradas.js', 'js/sistema.js',
+  'js/sonido.js', 'js/ui.js', 'js/visitantes.js',
+  'js/vistas/ajustes.js', 'js/vistas/arbol.js', 'js/vistas/cuaderno.js', 'js/vistas/habito.js', 'js/vistas/hoy.js',
+  'js/vistas/momento.js', 'js/vistas/patrones.js', 'js/vistas/rama.js', 'js/vistas/revision.js',
   'iconos/icono.svg', 'iconos/icono-192.png', 'iconos/icono-512.png', 'iconos/mascara-512.png',
 ];
 
