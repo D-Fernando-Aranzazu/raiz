@@ -1,0 +1,12 @@
+{
+  "name": "raiz",
+  "version": "1.0.0",
+  "description": "Raíz: hábitos personales, sin culpa y sin internet",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "inicio": "node herramientas/servidor.mjs",
+    "test": "node --test pruebas/*.test.js",
+    "test:navegador": "node pruebas/navegador.mjs"
+  }
+}
