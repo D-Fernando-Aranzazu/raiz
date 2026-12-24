@@ -61,6 +61,12 @@ export function fechaCorta(fecha) {
   const [, m, d] = fecha.split('-').map(Number);
   return `${d} de ${MESES[m - 1]}`;
 }
+/** "14 al 20 de diciembre", o con los dos meses si la semana los cruza. */
+export function rangoSemana(lunes) {
+  const domingo = sumar(lunes, 6);
+  const mismoMes = lunes.slice(0, 7) === domingo.slice(0, 7);
+  return `${mismoMes ? Number(lunes.slice(8)) : fechaCorta(lunes)} al ${fechaCorta(domingo)}`;
+}
 export function nombreMes(mes) {
   const [a, m] = mes.split('-').map(Number);
   return `${MESES[m - 1]} de ${a}`;

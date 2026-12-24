@@ -204,13 +204,15 @@ export function modelarArbol({ habitos, registros, revisiones }, hasta) {
       lado = Math.max(lado, Math.abs(p.x - LIENZO.ancho / 2));
     }
   }
-  const alto = Math.max(190, LIENZO.suelo - cima + 24 + 66);
+  const dias = new Set(visibles.map((r) => r.fecha)).size;
+  const bajo = 34 + 32 * Math.min(1, crecer(dias, 5, 200)); // Espacio para las raíces que ya existen.
+  const alto = Math.max(160, LIENZO.suelo - cima + 12 + bajo);
   const ancho = Math.max(alto * 0.9, lado * 2 + 34);
-  const vista = [n1(LIENZO.ancho / 2 - ancho / 2), n1(LIENZO.suelo + 66 - alto), n1(ancho), n1(alto)];
+  const vista = [n1(LIENZO.ancho / 2 - ancho / 2), n1(LIENZO.suelo + bajo - alto), n1(ancho), n1(alto)];
 
   return {
     vista, tronco: silueta(tronco.pts, tronco.base, Math.max(1.6, tronco.base * 0.45), tronco.base * 0.7),
-    ramas, flores, raices: raices(new Set(visibles.map((r) => r.fecha)).size),
+    ramas, flores, raices: raices(dias),
     hojas: ramas.reduce((s, r) => s + r.total, 0),
   };
 }

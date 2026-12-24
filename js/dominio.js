@@ -241,10 +241,10 @@ export function ajusteVigente(revisiones, hoy) {
   return diferencia(sumar(ultima.semana, 6), hoy) <= 9 ? ultima : null;
 }
 
-/** Una nota vieja para releer: primero las de fechas redondas, si no, una distinta cada día. */
+/** Una nota vieja de un día cumplido, para releer: primero las de fechas redondas, si no, una distinta cada día. */
 export function recuerdo(registros, hoy) {
   const conNota = registros
-    .filter((r) => r.nota && diferencia(r.fecha, hoy) >= 7)
+    .filter((r) => r.nota && cumplido(r) && diferencia(r.fecha, hoy) >= 7)
     .sort((a, b) => clave(a.fecha, a.habito).localeCompare(clave(b.fecha, b.habito)));
   if (!conNota.length) return null;
   for (const n of [365, 180, 90, 30, 7]) {

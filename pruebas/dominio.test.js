@@ -18,6 +18,8 @@ test('fechas: semana, mes bisiesto y corte del día', () => {
   assert.equal(F.diaDe(new Date(2026, 0, 7, 1, 30), 3), '2026-01-06');
   assert.equal(F.diaDe(new Date(2026, 0, 7, 3, 0), 3), '2026-01-07');
   assert.equal(F.esFecha('2026-02-30'), false);
+  assert.equal(F.rangoSemana('2026-12-14'), '14 al 20 de diciembre');
+  assert.equal(F.rangoSemana('2026-12-28'), '28 de diciembre al 3 de enero');
 });
 
 test('el plan si-entonces es obligatorio y no repite las palabras', () => {
@@ -155,4 +157,5 @@ test('el recuerdo sale de notas de hace al menos una semana', () => {
   assert.equal(D.recuerdo([reg('2026-01-10', 'completo', 'hoy')], '2026-01-12'), null);
   const r = [reg('2026-01-01', 'completo', 'x'), reg('2026-01-05', 'completo', 'siete')];
   assert.equal(D.recuerdo(r, '2026-01-12').nota, 'siete');
+  assert.equal(D.recuerdo([reg('2026-01-05', 'no', 'cansado')], '2026-01-12'), null, 'solo días cumplidos');
 });
