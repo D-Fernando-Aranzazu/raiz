@@ -40,6 +40,26 @@ test('una hoja nueva no mueve de ramita a las anteriores', () => {
   a.forEach((x, i) => assert.ok(Math.hypot(x.x - b[i].x, x.y - b[i].y) < 4, `hoja ${i}`));
 });
 
+test('al pasar los días nada salta: ni hojas de lugar, ni flores de ramita', () => {
+  const d = arbolDeEjemplo(hoy);
+  let antes = null;
+  for (let n = 300; n >= 0; n -= 1) {
+    const m = modelarArbol(d, sumar(hoy, -n));
+    const lugares = new Map([...m.ramas.flatMap((r) => r.hojas).map((x) => [x.clave, x]), ...m.flores.map((f) => [f.semana, f])]);
+    for (const [k, p] of lugares) {
+      const q = antes?.get(k);
+      if (q) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) < 5, `${k}, a ${n} días`);
+    }
+    antes = lugares;
+  }
+});
+
+test('cada hoja tiene su nudo: ninguna queda justo encima de otra de su rama', () => {
+  for (const r of modelarArbol(arbolDeEjemplo(hoy), hoy).ramas) {
+    assert.ok(new Set(r.hojas.map((x) => `${x.x} ${x.y}`)).size > r.hojas.length * 0.97, r.id);
+  }
+});
+
 test('una rama por hábito, también en pausa; una flor por revisión', () => {
   const m = modelarArbol({ habitos: [h, { ...pausar(h, hoy), id: 'b', ranura: 1 }], registros: [], revisiones: [{ semana: '2026-06-22' }] }, hoy);
   assert.equal(m.ramas.length, 2);

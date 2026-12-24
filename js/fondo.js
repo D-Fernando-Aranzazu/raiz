@@ -3,7 +3,7 @@ import { LIENZO, dibujarArbol, modelarArbol } from './arbol.js';
 import { cieloDe } from './escena.js';
 import { avisar } from './ui.js';
 
-const VARIABLES = ['--tierra', '--hoja-0', '--hoja-1', '--hoja-2', '--hoja-seca', '--madera', '--raices', '--petalo', '--centro', '--luz'];
+const VARIABLES = ['--tierra', '--hoja-0', '--hoja-1', '--hoja-2', '--hoja-3', '--tallo', '--umbra', '--hoja-seca', '--madera', '--raices', '--petalo', '--centro', '--luz'];
 
 /** SVG completo e independiente: lleva sus colores dentro. */
 export function componerFondo(datos, hoy, ancho, alto, color, cielo) {
@@ -16,8 +16,9 @@ export function componerFondo(datos, hoy, ancho, alto, color, cielo) {
   const x = LIENZO.ancho / 2 - W / 2;
   const y = LIENZO.suelo - H * 0.82;
   const estilo = `:root{${VARIABLES.map((v) => `${v}:${color(v)}`).join(';')}}
-    .madera{fill:var(--madera)}.raices{fill:var(--raices)}.flores{fill:var(--petalo)}.flores circle{fill:var(--centro)}
-    .t0{--tono:var(--hoja-0)}.t1{--tono:var(--hoja-1)}.t2{--tono:var(--hoja-2)}
+    .tierra{fill:var(--tierra)}.madera{fill:color-mix(in oklab,var(--madera),var(--tallo) var(--verdor,0%))}.cotiledon{fill:var(--tallo)}.yema{fill:var(--hoja-2)}.flores{fill:var(--petalo)}.flores circle{fill:var(--centro)}
+    .t0{--tono:var(--hoja-0)}.t1{--tono:var(--hoja-1)}.t2{--tono:var(--hoja-2)}.t3{--tono:var(--hoja-3)}
+    .umbra{fill:var(--umbra);opacity:.2}.vena,.veta{fill:none;stroke:var(--umbra);stroke-width:.5;stroke-linecap:round;opacity:.35}.veta{stroke-width:.9;opacity:.22}
     .hoja{fill:color-mix(in oklab,var(--tono),var(--hoja-seca) var(--seco))}.luces{fill:var(--luz)}.halo{opacity:.18}`;
   const [arriba, abajo] = [color(`--cielo-${cielo}-a`), color(`--cielo-${cielo}-b`)];
   const estrellas = cielo === 'noche' ? Array.from({ length: 60 }, (_, i) =>
