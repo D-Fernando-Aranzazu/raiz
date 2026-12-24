@@ -59,8 +59,23 @@ test('todo cabe en la vista, con números válidos, aun con 14 hábitos y tres a
   assert.doesNotMatch(dibujarArbol(modelarArbol({ habitos: [], registros: [], revisiones: [] }, hoy)), /NaN|undefined/);
 });
 
+test('las aves posadas y las luciérnagas se dibujan y se pueden tocar', () => {
+  const d = arbolDeEjemplo(hoy);
+  d.lineas = [{ fecha: '2026-06-01', texto: '<b>hola</b>', editado: 1 }];
+  const m = modelarArbol(d, hoy);
+  assert.equal(m.visitas.length, 3);
+  const [v] = m.visitas;
+  assert.equal(masCercana(m, v.x, v.y - 8 * v.escala, 20).visita.id, v.id);
+  const [l] = m.luces;
+  m.visitas = [];
+  assert.equal(masCercana(m, l.x, l.y, 20, true).luz.fecha, '2026-06-01');
+  assert.doesNotMatch(dibujarArbol(m, { noche: false }), /luces/);
+  assert.match(dibujarArbol(m, { noche: true }), /luces/);
+  assert.doesNotMatch(dibujarArbol(m, { noche: true }), /hola/, 'nunca texto de la persona en el SVG');
+});
+
 test('tocar cerca de una hoja la encuentra; lejos, no', () => {
-  const m = modelo([reg('2026-01-01', 'completo')]);
+  const m = { ...modelo([reg('2026-01-01', 'completo')]), visitas: [] };
   const [hoja] = m.ramas[0].hojas;
   assert.equal(masCercana(m, hoja.x, hoja.y, 20).hoja.clave, hoja.clave);
   assert.equal(masCercana(m, 0, 0, 20), null);

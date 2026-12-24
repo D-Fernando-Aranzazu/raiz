@@ -4,7 +4,10 @@
 //
 //   una rama  = un hábito            una hoja = un día cumplido
 //   una flor  = una revisión         raíces   = días en que registraste algo
+//   una luciérnaga = una línea del día      un ave = algo que lograste
+import { AVES } from './aves.js';
 import { PUNTOS, cumplido, enPausa, indexar, sequedad } from './dominio.js';
+import { llegadas, visitasDe } from './visitantes.js';
 
 export const LIENZO = { ancho: 400, alto: 440, suelo: 372 };
 const MAX_HOJAS = 170; // Por rama. Las más viejas ya se volvieron madera.
@@ -167,7 +170,7 @@ function raices(dias) {
 }
 
 /** Calcula la forma del árbol tal como estaba en la fecha `hasta`. */
-export function modelarArbol({ habitos, registros, revisiones }, hasta) {
+export function modelarArbol({ habitos, registros, revisiones, lineas = [], arribos }, hasta) {
   const visibles = registros.filter((r) => r.fecha <= hasta);
   const indice = indexar(visibles);
   const propios = new Map(habitos.map((h) => [h.id, []]));
@@ -210,11 +213,56 @@ export function modelarArbol({ habitos, registros, revisiones }, hasta) {
   const ancho = Math.max(alto * 0.9, lado * 2 + 34);
   const vista = [n1(LIENZO.ancho / 2 - ancho / 2), n1(LIENZO.suelo + bajo - alto), n1(ancho), n1(alto)];
 
+  // Aves y luciérnagas guardan proporción con la vista, no con el árbol: así se
+  // reconocen igual sobre un brote que sobre una copa grande.
+  const talle = alto / 330;
+  const presentes = visitasDe(arribos ?? llegadas({ habitos, registros, revisiones, lineas }), hasta);
+  const visitas = posar(presentes, ramas, tronco, { cima, talle, vista, hasta });
+  const luces = lineas.filter((l) => l.texto && l.fecha <= hasta)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 14)
+    .map((l) => {
+      const a = azar(`luz/${l.fecha}`);
+      const g = a() * 2 * Math.PI;
+      const centro = (cima + LIENZO.suelo) / 2;
+      return {
+        fecha: l.fecha, fase: n1(a() * 5), r: n1(1.7 * talle),
+        x: n1(LIENZO.ancho / 2 + Math.cos(g) * ancho * (0.24 + 0.2 * a())),
+        y: n1(Math.min(LIENZO.suelo - 8 * talle, centro + Math.sin(g) * (LIENZO.suelo - cima) * 0.46)),
+      };
+    });
+
   return {
+    visitas, luces, talle,
     vista, tronco: silueta(tronco.pts, tronco.base, Math.max(1.6, tronco.base * 0.45), tronco.base * 0.7),
     ramas, flores, raices: raices(dias),
     hojas: ramas.reduce((s, r) => s + r.total, 0),
   };
+}
+
+/** Da a cada visitante un lugar propio: el carpintero en el tronco, el cóndor en el cielo. */
+function posar(ids, ramas, tronco, { cima, talle, vista, hasta }) {
+  const con = ramas.filter((r) => r.eje.length > 3);
+  const ocupados = [];
+  return ids.map((id) => {
+    const a = azar(`${id}/${hasta}`);
+    if (id === 'condor') return { id, x: n1(vista[0] + vista[2] * 0.76), y: n1(cima + 16 * talle), escala: n1(talle * 9) / 10, gira: 1 };
+    if (id === 'carpintero') {
+      const q = puntoEn(tronco.pts, 0.42);
+      return { id, x: n1(q.x - tronco.base * 0.36), y: n1(q.y), escala: n1(talle * 9) / 10, gira: 1 };
+    }
+    let mejor = null;
+    for (let i = 0; i < 14; i++) {
+      const r = con[Math.floor(a() * con.length)];
+      const q = r ? puntoEn(r.eje, 0.35 + 0.6 * a()) : puntoEn(tronco.pts, 1);
+      // Se queda con el lugar más alejado de los demás.
+      const lejos = ocupados.reduce((m, o) => Math.min(m, Math.hypot(o.x - q.x, o.y - q.y)), 999);
+      if (!mejor || lejos > mejor.lejos) mejor = { x: q.x, y: q.y, lejos };
+    }
+    ocupados.push(mejor);
+    const vuela = id === 'colibri' || id === 'morfo';
+    const gira = mejor.x > LIENZO.ancho / 2 ? 1 : -1;
+    return { id, x: n1(mejor.x + (vuela ? gira * 14 * talle : 0)), y: n1(mejor.y - (vuela ? 7 * talle : 0)), escala: Math.round(talle * 105) / 100, gira };
+  });
 }
 
 // ---------- Dibujo ----------
@@ -227,7 +275,7 @@ const PETALOS = [0, 72, 144, 216, 288]
  * SVG interior del árbol. No contiene ningún texto escrito por la persona,
  * así que es seguro insertarlo como HTML.
  */
-export function dibujarArbol(modelo, { nueva = null, resaltar = null, elegida = null } = {}) {
+export function dibujarArbol(modelo, { nueva = null, resaltar = null, elegida = null, noche = false, llegando = null, sinVisitas = false } = {}) {
   const partes = [
     `<g class="raices">${modelo.raices.map((d) => `<path d="${d}"/>`).join('')}</g>`,
     `<path class="madera" d="${modelo.tronco}"/>`,
@@ -243,11 +291,19 @@ export function dibujarArbol(modelo, { nueva = null, resaltar = null, elegida = 
   }
   partes.push(`<g class="flores${resaltar ? ' apagada' : ''}">${modelo.flores.map((f) =>
     `<g transform="translate(${f.x} ${f.y}) rotate(${f.giro})">${PETALOS}<circle r="1.1"/></g>`).join('')}</g>`);
+  if (noche) {
+    partes.push(`<g class="luces">${modelo.luces.map((l) =>
+      `<g style="animation-delay:-${l.fase}s"><circle class="halo" cx="${l.x}" cy="${l.y}" r="${n1(l.r * 3.2)}"/><circle cx="${l.x}" cy="${l.y}" r="${l.r}"/></g>`).join('')}</g>`);
+  }
+  if (!sinVisitas) {
+    partes.push(modelo.visitas.map((v, i) =>
+      `<g transform="translate(${v.x} ${v.y}) scale(${v.escala * v.gira} ${v.escala})"><g class="ave ave-${v.id}${resaltar ? ' apagada' : ''}${v.id === llegando ? ' llegando' : ''}" style="--turno:${i}">${AVES[v.id]()}</g></g>`).join(''));
+  }
   return partes.join('');
 }
 
 /** Hoja o flor más cercana a un punto del dibujo, o null si no hay ninguna a mano. */
-export function masCercana(modelo, x, y, radio) {
+export function masCercana(modelo, x, y, radio, noche = false) {
   let mejor = null;
   let d = radio;
   const probar = (cosa, cx, cy) => {
@@ -261,5 +317,11 @@ export function masCercana(modelo, x, y, radio) {
     }
   }
   for (const f of modelo.flores) probar({ flor: f }, f.x, f.y);
+  // Aves y luciérnagas están delante: si el toque cae sobre una, gana.
+  for (const l of noche ? modelo.luces : []) if (Math.hypot(l.x - x, l.y - y) < radio * 0.7) mejor = { luz: l };
+  for (const v of modelo.visitas) {
+    const centro = v.y - (v.id === 'carpintero' ? 3 : 8) * v.escala;
+    if (Math.hypot(v.x - x, centro - y) < Math.max(radio * 0.75, 11 * v.escala)) mejor = { visita: v };
+  }
   return mejor;
 }

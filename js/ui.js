@@ -32,6 +32,7 @@ const TRAZOS = {
   adelante: '<path d="M9 5l7 7-7 7"/>',
   editar: '<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>',
   reproducir: '<path d="M8 5l11 7-11 7z"/>',
+  imagen: '<path d="M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4"/><circle cx="15.500" cy="9" r="1.300"/>',
   parar: '<path d="M8 5v14M16 5v14"/>',
 };
 export const icono = (nombre) => svg(TRAZOS[nombre], { viewBox: '0 0 24 24', class: 'icono', 'aria-hidden': 'true' });
