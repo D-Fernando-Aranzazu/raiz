@@ -120,7 +120,6 @@ q { quotes: "«" "»"; }
 .flores circle { fill: var(--centro); }
 .madera, .follaje, .flores { transition: opacity .25s; }
 .apagada { opacity: .16; }
-.luna { position: absolute; top: 72px; left: 26px; width: 30px; height: 30px; }
 .luna .sombra { fill: var(--alto); }
 .luna .luz { fill: var(--petalo); opacity: .82; }
 
@@ -170,7 +169,7 @@ textarea::placeholder, input::placeholder { color: var(--suave); opacity: .85; }
 .plegado[open] summary { margin-bottom: 6px; }
 .plegado .habito + .habito { margin-top: 12px; }
 .cierre { padding: 6px 0 12px; display: grid; gap: 14px; }
-.cierre > p { font-size: 1.125rem; font-weight: 600; }
+.cierre h2 { font-size: 1.125rem; }
 .cierre blockquote { font-size: 1.15rem; line-height: 1.5; }
 .cierre figcaption { color: var(--suave); font-size: .9rem; margin-top: 4px; }
 
@@ -316,6 +315,129 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
   .opcion .marca { display: none; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- 2.0: cielo ---------- */
+:root {
+  --cielo-noche-a: #1b2126; --cielo-noche-b: #262d30;
+  --cielo-amanecer-a: #2a3136; --cielo-amanecer-b: #4a4441;
+  --cielo-dia-a: #2f3a3e; --cielo-dia-b: #3a4646;
+  --cielo-atardecer-a: #2b2f36; --cielo-atardecer-b: #51433c;
+  --luz: #e3d08a;
+}
+[data-tema="claro"] {
+  --cielo-noche-a: #b9c3cb; --cielo-noche-b: #d5dbdd; --cielo-amanecer-a: #dbe2e4; --cielo-amanecer-b: #f1e4d8;
+  --cielo-dia-a: #d3e0e4; --cielo-dia-b: #e9eeec; --cielo-atardecer-a: #d6d8df; --cielo-atardecer-b: #efdccb; --luz: #b98f1f;
+}
+@media (prefers-color-scheme: light) {
+  [data-tema="sistema"] {
+    --cielo-noche-a: #b9c3cb; --cielo-noche-b: #d5dbdd; --cielo-amanecer-a: #dbe2e4; --cielo-amanecer-b: #f1e4d8;
+    --cielo-dia-a: #d3e0e4; --cielo-dia-b: #e9eeec; --cielo-atardecer-a: #d6d8df; --cielo-atardecer-b: #efdccb; --luz: #b98f1f;
+  }
+}
+.escena[data-cielo="noche"] { background: linear-gradient(var(--cielo-noche-a), var(--cielo-noche-b)); }
+.escena[data-cielo="amanecer"] { background: linear-gradient(var(--cielo-amanecer-a), var(--cielo-amanecer-b) 85%); }
+.escena[data-cielo="dia"] { background: linear-gradient(var(--cielo-dia-a), var(--cielo-dia-b)); }
+.escena[data-cielo="atardecer"] { background: linear-gradient(var(--cielo-atardecer-a), var(--cielo-atardecer-b) 85%); }
+.estrellas { position: absolute; inset: 0 0 auto; width: 100%; height: 62%; fill: var(--petalo); }
+.luna, .sol { position: absolute; top: 72px; width: 30px; height: 30px; }
+.sol { fill: #d9c38a; opacity: .8; }
+
+/* ---------- 2.0: aves y luciérnagas ---------- */
+.ave { animation: saltito 11s calc(var(--turno) * -3.7s) infinite; }
+.ave-colibri, .ave-morfo { animation: flotar 5s ease-in-out infinite; }
+.ave-condor { animation: planear 26s ease-in-out infinite; }
+.ave-carpintero { animation: picotear 9s infinite; }
+.ave.llegando { animation: llegar 1.6s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes saltito { 0%, 90%, 100% { transform: none; } 92% { transform: translateY(-2.2px); } 94% { transform: none; } 96% { transform: translateY(-1.2px); } }
+@keyframes flotar { 50% { transform: translate(1.5px, -3px); } }
+@keyframes planear { 50% { transform: translate(-46px, 7px); } }
+@keyframes picotear { 0%, 88%, 92%, 96%, 100% { transform: none; } 90%, 94%, 98% { transform: rotate(5deg); } }
+@keyframes llegar { from { transform: translate(-90px, -80px) rotate(-14deg); opacity: 0; } 30% { opacity: 1; } }
+.ave .aleteo { transform-origin: 0 -8px; animation: aletear .22s linear infinite alternate; }
+.ave-morfo .aleteo { animation: abrir 2.6s ease-in-out infinite alternate; }
+@keyframes aletear { to { transform: scaleY(-.35); } }
+@keyframes abrir { to { transform: scaleX(.35); } }
+.ave .parpadeo { transform-origin: 0 -14px; animation: parpadear 6s infinite; }
+@keyframes parpadear { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.08); } }
+.luces { fill: var(--luz); }
+.luces g { animation: titilar 5s ease-in-out infinite; }
+.luces .halo { opacity: .18; }
+@keyframes titilar { 50% { opacity: .25; } }
+
+.pie-escena a { pointer-events: auto; white-space: nowrap; }
+
+/* ---------- 2.0: Hoy ---------- */
+.titulo { min-height: 44px; margin-bottom: -8px; }
+.titulo h2 a { color: inherit; text-decoration: none; display: inline-block; padding: 8px 12px 8px 0; }
+.titulo h2 a:hover { text-decoration: underline; }
+.empezar { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 2px 0 12px; color: var(--suave); text-decoration: none; font-size: .9rem; }
+.empezar .icono { width: 16px; height: 16px; }
+.porque { color: var(--suave); font-size: .95rem; }
+.linea-dia { padding: 4px 0 12px; border-bottom: 1px solid var(--linea); }
+.linea-dia label { font-weight: 600; font-size: 1.125rem; }
+.linea-dia .campo-nota { font-size: 1.1rem; line-height: 1.5; }
+.opcional { color: var(--suave); font-weight: 400; }
+
+/* ---------- 2.0: Árbol y cuaderno ---------- */
+.al-cuaderno { display: flex; align-items: center; gap: 10px; min-height: 60px; color: var(--texto); text-decoration: none; font-weight: 600; border-block: 1px solid var(--linea); }
+.al-cuaderno .icono { margin-left: auto; color: var(--suave); }
+.fila-aves { display: flex; }
+.fila-aves svg { width: 40px; height: 30px; margin-right: -6px; }
+.con-icono { gap: 8px; }
+.con-icono .icono { width: 20px; height: 20px; }
+.ficha { display: grid; grid-template-columns: 124px 1fr; gap: 16px; align-items: start; padding: 16px 0; border-top: 1px solid var(--linea); }
+.ficha > svg { width: 124px; height: 96px; }
+.ficha > div { display: grid; gap: 5px; }
+.cientifico { font: italic 400 .95rem var(--serifa); color: var(--suave); margin-top: -4px; }
+.nueva-ficha > svg { animation: llegar 1.4s cubic-bezier(.2, .7, .3, 1) both; }
+.siluetas { display: grid; gap: 4px; }
+.siluetas li { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; color: var(--suave); min-height: 56px; }
+.siluetas svg { width: 64px; height: 46px; filter: brightness(0) invert(.5); opacity: .55; }
+.siluetas svg *, .ficha svg * { animation-play-state: paused; }
+
+/* ---------- 2.0: rama ---------- */
+.escena.corta { position: relative; height: 42vh; height: 42svh; min-height: 280px; }
+.pantalla-rama .cabecera h1 { font-size: 1.35rem; }
+.total { font: 400 1.6rem/1.3 var(--serifa); text-wrap: balance; }
+.total span { color: var(--suave); font-size: 1.05rem; }
+.semestre { display: grid; grid-template-columns: 14px 1fr; gap: 6px; }
+.eje { display: grid; grid-template-rows: repeat(7, 1fr); color: var(--suave); font-size: .7rem; line-height: 1; align-items: center; }
+.rejilla { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); grid-template-columns: repeat(26, 1fr); gap: 2px; }
+.celda { display: block; aspect-ratio: 1; border-radius: 3px; background: var(--alto); }
+.celda.completo { background: var(--n3); }
+.celda.minimo { background: var(--n2); }
+.celda.no { background: none; box-shadow: inset 0 0 0 1.5px var(--linea); }
+.celda.fuera { background: none; }
+.leyenda .celda { width: 13px; }
+.notado { display: grid; gap: 12px; }
+
+/* ---------- 2.0: momento ---------- */
+.momento { min-height: calc(100svh - var(--menu)); max-width: 520px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 20px 28px; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 12px; }
+.momento .barra { justify-self: start; }
+.hoja-momento { --p: 0; height: min(46svh, 380px); align-self: center; }
+.hoja-momento .abre { transform: scale(calc(.3 + .7 * var(--p))); transition: transform 1s linear; }
+.hoja-momento .mitad { fill: var(--hoja-0); transform: scaleX(calc(.16 + .84 * var(--p))); transition: transform 1s linear; }
+.hoja-momento .otra { fill: var(--hoja-1); }
+.hoja-momento path { transform-origin: 0 0; }
+.hoja-momento .nervio { transform: scaleX(calc(.1 + .9 * var(--p))); transition: transform 1s linear; fill: none; stroke: var(--hoja-2); stroke-width: 1.6; stroke-linecap: round; opacity: var(--p); }
+.hoja-momento .tallo { fill: none; stroke: var(--madera); stroke-width: 4; stroke-linecap: round; }
+.zona-momento { display: grid; justify-items: center; gap: 16px; text-align: center; width: 100%; }
+.zona-momento .segmentos { width: 100%; }
+.zona-momento .segmentos button { padding: 0 2px; white-space: nowrap; }
+.accion { font-size: 1.35rem; line-height: 1.4; text-wrap: balance; }
+.falta { color: var(--suave); font-variant-numeric: tabular-nums; }
+.llegaste { display: grid; gap: 10px; width: 100%; }
+.llegaste .boton { min-height: 52px; height: auto; padding: 10px 18px; border-radius: 26px; }
+.boton.medio { background: var(--verde-hondo); }
+
+@media (min-width: 900px) {
+  .pantalla-rama { max-width: 760px; margin: 0 auto; }
+  .escena.corta { height: 380px; top: 0; border-radius: 18px 18px 0 0; }
+  .momento { min-height: calc(100vh - var(--menu)); }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -2,6 +2,7 @@
 import * as D from '../dominio.js';
 import { datos, hoy as diaActual } from '../estado.js';
 import { SEMANA, diaSemana, diasDelMes, esFecha, fechaLarga, inicialDia, moverMes, nombreDia, nombreMes, rangoSemana, semanaDe, sumar } from '../fechas.js';
+import { observaciones } from '../miradas.js';
 import { h, icono, marca } from '../ui.js';
 
 const DICHO = { completo: 'completo', minimo: 'mínimo', no: 'no hoy' };
@@ -18,7 +19,7 @@ export function vistaPatrones({ parametros, ir }) {
   nodo.append(h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Periodo' },
     h('button', { type: 'button', id: 'ver-semana', 'aria-pressed': String(!porMes), onclick: () => ir('#patrones') }, 'Semana'),
     h('button', { type: 'button', id: 'ver-mes', 'aria-pressed': String(porMes), onclick: () => ir('#patrones?ver=mes') }, 'Mes')));
-  nodo.append(porMes ? mes(parametros, hoy, ir) : semana(parametros, hoy, ir), mejoresDias(hoy), caidas(hoy), razones(hoy));
+  nodo.append(porMes ? mes(parametros, hoy, ir) : semana(parametros, hoy, ir), notado(hoy) ?? '', mejoresDias(hoy), caidas(hoy) ?? '', razones(hoy) ?? '');
   return { nodo };
 }
 
@@ -74,6 +75,11 @@ function mes(parametros, hoy, ir) {
     h('p', { class: 'leyenda' }, h('span', {}, h('i', { class: 'fecha n0' }), 'Nada'), h('span', {}, h('i', { class: 'fecha n1' }), 'Un poco'),
       h('span', {}, h('i', { class: 'fecha n2' }), 'Más de un tercio'), h('span', {}, h('i', { class: 'fecha n3' }), 'Más de dos tercios')),
     h('p', { class: 'nota' }, 'Toca un día para verlo o corregirlo.'));
+}
+
+function notado(hoy) {
+  const lista = observaciones(datos, hoy).slice(0, 5);
+  return lista.length ? h('section', {}, h('h2', {}, 'Lo que se nota'), h('ul', { class: 'notado' }, lista.map((t) => h('li', {}, t)))) : null;
 }
 
 function mejoresDias(hoy) {

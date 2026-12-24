@@ -3,6 +3,7 @@ import * as D from '../dominio.js';
 import { ajustar, corte, datos, guardarHabito, hoy as diaActual, reemplazar } from '../estado.js';
 import { fechaLarga } from '../fechas.js';
 import { activarAvisos, apagarAvisos, estadoAvisos, exportar, instalacion } from '../sistema.js';
+import { tocarPrueba } from '../sonido.js';
 import { avisar, h, icono, preguntar } from '../ui.js';
 
 export const aplicarTema = () => { document.documentElement.dataset.tema = datos.meta.tema ?? 'oscuro'; };
@@ -23,7 +24,7 @@ export function vistaAjustes({ repintar }) {
     } catch (e) {
       return avisar(e.message, null, 8000);
     }
-    const previo = { habitos: datos.habitos, registros: datos.registros, revisiones: datos.revisiones };
+    const previo = { habitos: datos.habitos, registros: datos.registros, revisiones: datos.revisiones, lineas: datos.lineas };
     let modo = 'reemplazar';
     if (datos.habitos.length) {
       modo = await preguntar('¿Qué hago con lo que ya tienes?', `La copia trae ${cuantos(copia)}. Aquí hay ${cuantos(datos)}.`, [
@@ -68,6 +69,10 @@ export function vistaAjustes({ repintar }) {
       h('section', {}, h('h2', {}, 'Tema'), h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Tema' },
         [['oscuro', 'Oscuro'], ['claro', 'Claro'], ['sistema', 'Sistema']].map(([v, t]) =>
           h('button', { type: 'button', id: `tema-${v}`, 'aria-pressed': String((datos.meta.tema ?? 'oscuro') === v), onclick: async () => { await ajustar('tema', v); aplicarTema(); repintar(); } }, t)))),
+      h('section', {}, h('h2', {}, 'Sonido al marcar'),
+        h('p', {}, 'Una nota corta de madera. Cada rama tiene la suya.'),
+        h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Sonido' }, [[false, 'Apagado'], [true, 'Encendido']].map(([v, t]) =>
+          h('button', { type: 'button', id: `sonido-${v}`, 'aria-pressed': String(Boolean(datos.meta.sonido) === v), onclick: async () => { await ajustar('sonido', v); if (v) tocarPrueba(); repintar(); } }, t)))),
       instalacion.disponible() && h('section', {}, h('h2', {}, 'Instalar'), h('button', { type: 'button', class: 'boton', onclick: async () => { await instalacion.pedir(); repintar(); } }, 'Poner en la pantalla de inicio'))),
   };
 }
