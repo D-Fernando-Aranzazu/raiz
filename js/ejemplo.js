@@ -32,12 +32,13 @@ export function arbolDeEjemplo(hoy, dias = 365) {
       const u = azar();
       if (d && !d.includes(diaSemana(f))) continue;
       const estado = u < gana * 0.6 ? 'completo' : u < gana ? 'minimo' : u < gana + 0.1 ? 'no' : null;
-      if (estado) registros.push({ clave: clave(id, f), habito: id, fecha: f, estado, nota: '', editado: 0 });
+      if (estado) registros.push({ clave: clave(id, f), habito: id, fecha: f, estado, nota: estado === 'no' ? 'turno largo' : '', editado: 0 });
     }
   });
   const revisiones = [];
   for (let l = sumar(lunesDe(inicio), 21); l < lunesDe(hoy); l = sumar(l, 7)) {
     if (azar() < 0.6) revisiones.push({ semana: l, funciono: '', noFunciono: '', ajuste: '', editado: 0 });
   }
-  return { habitos, registros, revisiones };
+  const lineas = Array.from({ length: 12 }, (_, i) => ({ fecha: sumar(hoy, -3 - i * 5), texto: 'una línea', editado: 0 }));
+  return { habitos, registros, revisiones, lineas };
 }

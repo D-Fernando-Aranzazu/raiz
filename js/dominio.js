@@ -33,6 +33,7 @@ export function validarPlan(b) {
     entonces: limpiarEntonces(b.entonces),
     minima: sinPunto(recortar(b.minima)),
     completa: sinPunto(recortar(b.completa)),
+    porque: recortar(b.porque),
     dias: Array.isArray(b.dias) ? [...new Set(b.dias)].sort() : null,
     umbral: Array.isArray(b.dias) ? 2 : Number(b.umbral) || 2,
   };
@@ -241,11 +242,17 @@ export function ajusteVigente(revisiones, hoy) {
   return diferencia(sumar(ultima.semana, 6), hoy) <= 9 ? ultima : null;
 }
 
-/** Una nota vieja de un día cumplido, para releer: primero las de fechas redondas, si no, una distinta cada día. */
-export function recuerdo(registros, hoy) {
-  const conNota = registros
-    .filter((r) => r.nota && cumplido(r) && diferencia(r.fecha, hoy) >= 7)
-    .sort((a, b) => clave(a.fecha, a.habito).localeCompare(clave(b.fecha, b.habito)));
+/**
+ * Algo tuyo para releer: una nota de un día cumplido o una línea del día.
+ * Primero las de fechas redondas; si no, una distinta cada día.
+ */
+export function recuerdo(registros, hoy, lineas = []) {
+  const conNota = [
+    ...registros.filter((r) => r.nota && cumplido(r)),
+    ...lineas.filter((l) => l.texto).map((l) => ({ fecha: l.fecha, nota: l.texto, habito: null })),
+  ]
+    .filter((r) => diferencia(r.fecha, hoy) >= 7)
+    .sort((a, b) => clave(a.fecha, a.habito ?? '').localeCompare(clave(b.fecha, b.habito ?? '')));
   if (!conNota.length) return null;
   for (const n of [365, 180, 90, 30, 7]) {
     const exacta = conNota.find((r) => diferencia(r.fecha, hoy) === n);
@@ -263,8 +270,8 @@ export function tocaRespaldo({ ultimoRespaldo, posponerRespaldo }, registros, ho
 
 // ---------- Exportar e importar ----------
 
-export const armarCopia = ({ habitos, registros, revisiones }, exportado) =>
-  ({ app: 'raiz', version: VERSION_DATOS, exportado, habitos, registros, revisiones });
+export const armarCopia = ({ habitos, registros, revisiones, lineas = [] }, exportado) =>
+  ({ app: 'raiz', version: VERSION_DATOS, exportado, habitos, registros, revisiones, lineas });
 
 const texto = (v, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : '');
 const numero = (v, porDefecto = 0) => (Number.isFinite(v) ? v : porDefecto);
@@ -294,7 +301,7 @@ export function leerCopia(json) {
       .map((x) => ({ desde: x.desde, dias: listaDias(x.dias) }));
     return {
       id: texto(h.id, 100), nombre: texto(h.nombre, 200), si: texto(h.si), entonces: texto(h.entonces),
-      minima: texto(h.minima), completa: texto(h.completa), umbral: Math.max(2, numero(h.umbral, 2)),
+      minima: texto(h.minima), completa: texto(h.completa), porque: texto(h.porque), umbral: Math.max(2, numero(h.umbral, 2)),
       creado: h.creado, ranura: Math.max(0, Math.trunc(numero(h.ranura, i))),
       horarios: horarios.length ? horarios : [{ desde: h.creado, dias: null }],
       pausas: (Array.isArray(h.pausas) ? h.pausas : [])
@@ -307,7 +314,7 @@ export function leerCopia(json) {
     .filter((r) => ids.has(r?.habito) && esFecha(r.fecha) && ESTADOS.includes(r.estado))
     .map((r) => ({
       clave: clave(r.habito, r.fecha), habito: r.habito, fecha: r.fecha, estado: r.estado,
-      nota: texto(r.nota), editado: numero(r.editado),
+      nota: texto(r.nota), hecho: texto(r.hecho, 200), editado: numero(r.editado),
     }));
   const revisiones = (Array.isArray(c.revisiones) ? c.revisiones : [])
     .filter((r) => esFecha(r?.semana))
@@ -315,10 +322,15 @@ export function leerCopia(json) {
       semana: lunesDe(r.semana), funciono: texto(r.funciono), noFunciono: texto(r.noFunciono),
       ajuste: texto(r.ajuste), editado: numero(r.editado),
     }));
+  // Las copias de la versión 1 no traen líneas del día.
+  const lineas = (Array.isArray(c.lineas) ? c.lineas : [])
+    .filter((l) => esFecha(l?.fecha) && texto(l.texto))
+    .map((l) => ({ fecha: l.fecha, texto: texto(l.texto, 500), editado: numero(l.editado) }));
   return {
     habitos,
     registros: [...indexar(registros).values()],
     revisiones: [...new Map(revisiones.map((r) => [r.semana, r])).values()],
+    lineas: [...new Map(lineas.map((l) => [l.fecha, l])).values()],
     omitidos: c.registros.length - registros.length,
   };
 }
@@ -346,6 +358,7 @@ export function combinar(actual, copia) {
     habitos,
     registros: unir(actual.registros, copia.registros, 'clave'),
     revisiones: unir(actual.revisiones, copia.revisiones, 'semana'),
+    lineas: unir(actual.lineas ?? [], copia.lineas ?? [], 'fecha'),
   };
 }
 

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import * as F from '../js/fechas.js';
 import * as D from '../js/dominio.js';
 
-const plan = { nombre: 'Leer', si: 'termino de almorzar', entonces: 'leo 2 páginas', minima: '2 páginas', completa: '10 páginas', dias: [0, 1, 2, 3, 4, 5, 6], umbral: 2 };
+const plan = { nombre: 'Leer', si: 'termino de almorzar', entonces: 'leo 2 páginas', minima: '2 páginas', completa: '10 páginas', porque: '', dias: [0, 1, 2, 3, 4, 5, 6], umbral: 2 };
 const habito = (cambios = {}, hoy = '2026-01-05') =>
   D.crearHabito({ ...plan, ...cambios }, { id: 'a', hoy, ranura: 0 });
 const reg = (fecha, estado = 'completo', nota = '', habitoId = 'a') =>
-  ({ clave: D.clave(habitoId, fecha), habito: habitoId, fecha, estado, nota, editado: 1 });
+  ({ clave: D.clave(habitoId, fecha), habito: habitoId, fecha, estado, nota, hecho: '', editado: 1 });
 const idx = (...r) => D.indexar(r);
 
 test('fechas: semana, mes bisiesto y corte del día', () => {
@@ -129,10 +129,17 @@ test('el respaldo se recuerda cada semana y se puede posponer', () => {
 });
 
 test('exportar e importar devuelve lo mismo', () => {
-  const datos = { habitos: [habito()], registros: [reg('2026-01-05', 'no', 'turno doble')], revisiones: [{ semana: '2026-01-05', funciono: 'a', noFunciono: 'b', ajuste: 'c', editado: 3 }] };
+  const datos = { habitos: [habito()], registros: [reg('2026-01-05', 'no', 'turno doble')], revisiones: [{ semana: '2026-01-05', funciono: 'a', noFunciono: 'b', ajuste: 'c', editado: 3 }], lineas: [{ fecha: '2026-01-05', texto: 'llovió', editado: 4 }] };
   const { omitidos, ...vuelta } = D.leerCopia(JSON.stringify(D.armarCopia(datos, 'x')));
   assert.deepEqual(vuelta, datos);
   assert.equal(omitidos, 0);
+  // Una copia de la versión 1, sin los campos nuevos, sigue sirviendo.
+  const vieja = { ...D.armarCopia(datos, 'x') };
+  delete vieja.lineas;
+  vieja.habitos = vieja.habitos.map(({ porque, ...h }) => h);
+  vieja.registros = vieja.registros.map(({ hecho, ...r }) => r);
+  assert.deepEqual(D.leerCopia(JSON.stringify(vieja)).lineas, []);
+  assert.equal(D.leerCopia(JSON.stringify(vieja)).registros.length, 1);
 });
 
 test('importar rechaza archivos ajenos o dañados', () => {
