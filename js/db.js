@@ -1,13 +1,17 @@
 // Acceso a IndexedDB. Todo se queda en este dispositivo.
 const NOMBRE = 'raiz';
-const TABLAS = { habitos: 'id', registros: 'clave', revisiones: 'semana', meta: 'clave' };
+const TABLAS = { habitos: 'id', registros: 'clave', revisiones: 'semana', meta: 'clave', lineas: 'fecha' };
+const DATOS = ['habitos', 'registros', 'revisiones', 'lineas'];
 let conexion;
 
 function abrir() {
   conexion ??= new Promise((ok, mal) => {
-    const p = indexedDB.open(NOMBRE, 1);
+    const p = indexedDB.open(NOMBRE, 2);
     p.onupgradeneeded = () => {
-      for (const [tabla, llave] of Object.entries(TABLAS)) p.result.createObjectStore(tabla, { keyPath: llave });
+      // Solo agrega lo que falte: al actualizar, los datos existentes no se tocan.
+      for (const [tabla, llave] of Object.entries(TABLAS)) {
+        if (!p.result.objectStoreNames.contains(tabla)) p.result.createObjectStore(tabla, { keyPath: llave });
+      }
     };
     p.onsuccess = () => {
       p.result.onversionchange = () => p.result.close();
@@ -39,15 +43,21 @@ export async function leerTodo() {
 
 export const guardar = (tabla, valor) =>
   transaccion([tabla], 'readwrite', (t) => void t.objectStore(tabla).put(valor));
+/** Guarda un hábito junto con sus registros retocados: o queda todo, o nada. */
+export const guardarPlan = (habito, registros) =>
+  transaccion(['habitos', 'registros'], 'readwrite', (t) => {
+    t.objectStore('habitos').put(habito);
+    for (const r of registros) t.objectStore('registros').put(r);
+  });
 export const borrar = (tabla, llave) =>
   transaccion([tabla], 'readwrite', (t) => void t.objectStore(tabla).delete(llave));
 
-/** Cambia hábitos, registros y revisiones de una vez (importar). La configuración no se toca. */
+/** Cambia hábitos, registros, revisiones y líneas de una vez (importar). La configuración no se toca. */
 export const reemplazarTodo = (datos) =>
-  transaccion(['habitos', 'registros', 'revisiones'], 'readwrite', (t) => {
-    for (const n of ['habitos', 'registros', 'revisiones']) {
+  transaccion(DATOS, 'readwrite', (t) => {
+    for (const n of DATOS) {
       const tabla = t.objectStore(n);
       tabla.clear();
-      for (const x of datos[n]) tabla.put(x);
+      for (const x of datos[n] ?? []) tabla.put(x);
     }
   });
