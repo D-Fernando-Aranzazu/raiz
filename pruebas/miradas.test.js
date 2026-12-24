@@ -14,11 +14,16 @@ const serie = (n, f = (i) => reg(dia(i))) => Array.from({ length: n }, (_, i) =>
 const llega = (registros, extra = {}) => llegadas({ habitos: [habito()], registros, revisiones: [], lineas: [], ...extra });
 
 test('lee cantidades en español', () => {
-  assert.deepEqual(leerCantidad('10 páginas'), { n: 10, unidad: 'página' });
-  assert.deepEqual(leerCantidad('1 flexión'), { n: 1, unidad: 'flexión' });
-  assert.deepEqual(leerCantidad('20 flexiones'), { n: 20, unidad: 'flexión' });
-  assert.deepEqual(leerCantidad('una hora de estudio'), { n: 60, unidad: 'minuto' });
-  assert.equal(leerCantidad('cerrarlo una vez'), null);
+  const lee = (t) => { const q = leerCantidad(t); return q && [q.n, q.raiz]; };
+  assert.deepEqual(lee('10 páginas'), [10, 'pagina']);
+  assert.deepEqual(lee('1 flexión'), lee('1 flexiones'));
+  assert.deepEqual(lee('una hora de estudio'), [60, 'minuto']);
+  assert.deepEqual(lee('2h'), [120, 'minuto']);
+  assert.deepEqual(lee('10.000 pasos'), [10000, 'paso']);
+  assert.deepEqual(lee('1,5 km'), [1.5, 'km']);
+  assert.deepEqual(lee('2 o 3 páginas'), [2, 'pagina']);
+  assert.deepEqual(lee('una sola página'), [1, 'pagina']);
+  for (const vago of ['cerrarlo una vez', 'un poco', 'un buen rato', 'dos', 'undécimo intento', '']) assert.equal(lee(vago), null, vago);
 });
 
 test('suma lo hecho con las palabras que tenía el plan ese día', () => {
@@ -27,6 +32,11 @@ test('suma lo hecho con las palabras que tenía el plan ese día', () => {
   assert.equal(totalDe(h, [reg(dia(1), 'completo', 'a', '', '3 páginas')]), '3 páginas', 'cambiar el plan no reescribe el pasado');
   const e = habito('a', { minima: '1 flexión', completa: '30 minutos de rutina' });
   assert.equal(totalDe(e, [reg(dia(1), 'minimo'), reg(dia(2), 'minimo'), ...serie(10, (i) => reg(dia(i + 5)))]), '5 horas y 2 flexiones');
+  const cinco = (minima, completa) => totalDe(habito('a', { minima, completa }), serie(10, (i) => reg(dia(i), i % 2 ? 'minimo' : 'completo')));
+  assert.equal(cinco('1.000 pasos', '10.000 pasos'), '55.000 pasos');
+  assert.equal(cinco('1 km', '5 km'), '30 km');
+  assert.equal(cinco('1 clase', '2 clases'), '15 clases');
+  assert.equal(cinco('un párrafo', '25 minutos sin celular'), '2 horas y 5 párrafos');
   assert.equal(totalDe(habito('a', { minima: 'algo', completa: 'todo' }), [reg(dia(1))]), null);
 });
 
@@ -76,6 +86,7 @@ test('las visitas cambian con el día y siempre incluyen a quien acaba de llegar
 
 test('cuenta regresos y no afirma coincidencias sin datos suficientes', () => {
   assert.equal(regresos([habito()], [reg(dia(0)), reg(dia(3)), reg(dia(4)), reg(dia(9))]), 2);
+  assert.equal(regresos([habito('a', { umbral: 7 })], serie(10, (i) => reg(dia(i * 4)))), 0, 'cumplir dentro del plazo no es volver');
   const habitos = [habito('a'), habito('b')];
   assert.equal(pareja(habitos, [reg(dia(0)), reg(dia(0), 'completo', 'b')], dia(5)), null);
   const juntos = serie(60, (i) => (i % 2 ? [reg(dia(i)), reg(dia(i), 'minimo', 'b')] : null));

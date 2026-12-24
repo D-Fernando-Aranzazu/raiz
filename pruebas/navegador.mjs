@@ -1,6 +1,6 @@
 // Prueba de punta a punta en Chrome real, sin dependencias: `npm run test:navegador`.
 // Usa un perfil temporal: no toca tus datos ni tu Chrome. Con --capturas guarda imágenes.
-// Son cinco partes independientes que corren a la vez, cada una con su Chrome.
+// Son seis partes independientes que corren a la vez, cada una con su Chrome.
 // Para correr una sola: node pruebas/navegador.mjs --parte=copias
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -18,7 +18,10 @@ if (!PARTE) {
     for (const canal of [p.stdout, p.stderr]) canal.on('data', (d) => { salida += d; });
     p.on('exit', (codigo) => { console.log(`[${parte}]\n${salida}`); ok(codigo); });
   });
-  const codigos = await Promise.all(['flujo', 'copias', 'pantallas', 'anio', 'novedades'].map(lanzar));
+  // Cuatro a la vez, las largas primero: más navegadores juntos falsean los tiempos.
+  const cola = ['pantallas', 'regresos', 'flujo', 'copias', 'novedades', 'anio'];
+  const codigos = [];
+  await Promise.all(Array.from({ length: 4 }, async () => { while (cola.length) codigos.push(await lanzar(cola.shift())); }));
   process.exit(codigos.some(Boolean) ? 1 : 0);
 }
 
@@ -120,7 +123,7 @@ const foto = async (nombre, ms = 150) => {
   const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(CAPTURAS, `${nombre}.png`), Buffer.from(data, 'base64'));
 };
-const sinDesborde = async (donde) => assert.ok(await js(`return document.documentElement.scrollWidth <= innerWidth`), `desborde horizontal en ${donde}`);
+const sinDesborde = async (donde) => assert.ok(await js(`return document.documentElement.scrollWidth <= document.documentElement.clientWidth`), `desborde horizontal en ${donde}`);
 
 let bien = 0;
 let mal = 0;
@@ -130,7 +133,7 @@ const paso = async (nombre, f) => {
 
 try {
   await pantalla(390, 844);
-  await { flujo, copias, pantallas, anio, novedades }[PARTE]();
+  await { flujo, copias, pantallas, anio, novedades, regresos }[PARTE]();
   await paso('sin errores en la consola', async () => assert.deepEqual(errores, []));
 } finally {
   await cerrar();
@@ -299,7 +302,7 @@ async function copias() {
     const vistos = () => js(`return (await (await navigator.serviceWorker.ready).getNotifications()).map((x) => x.body)`);
     const despertar = () => cdp('ServiceWorker.dispatchPeriodicSyncEvent', { origin: URL_APP.slice(0, -1), registrationId: registroSW, tag: 'raiz-avisos' });
     await despertar();
-    for (let i = 0; i < 100 && !(await vistos()).length; i++) await espera(50);
+    for (let i = 0; i < 300 && !(await vistos()).length; i++) await espera(50);
     assert.deepEqual(await vistos(), ['Van dos días sin Leer.']);
     await js(`for (const x of await (await navigator.serviceWorker.ready).getNotifications()) x.close();`);
     for (let i = 0; i < 100 && (await vistos()).length; i++) await espera(50);
@@ -459,6 +462,27 @@ async function pantallas() {
       }
     }
   });
+  await paso('con la letra del teléfono al 175 %, tampoco', async () => {
+    await pantalla(360, 740);
+    await js(`document.documentElement.style.fontSize = '28px'`);
+    for (const hash of ['#hoy', '#arbol', '#patrones', '#patrones?ver=mes', '#revision', '#ajustes', '#habito/ejemplo-1', '#rama/ejemplo-0', '#momento/ejemplo-3', '#cuaderno']) {
+      await ver(hash);
+      await sinDesborde(`${hash} con letra grande`);
+      await foto(`15-grande-${hash.replace(/\W/g, '')}`);
+    }
+    await js(`document.documentElement.style.fontSize = ''`);
+  });
+  await paso('volver deja la pantalla donde estaba', async () => {
+    await pantalla(390, 844);
+    await ver('#hoy');
+    await ver('#patrones');
+    await js(`scrollTo(0, 500)`);
+    await clic('.tendencias strong a');
+    await hasta(`location.hash.startsWith('#rama') && document.activeElement.tagName === 'H1'`);
+    assert.equal(await js(`return scrollY`), 0);
+    await clic('.volver');
+    await hasta(`location.hash === '#patrones' && scrollY === 500`);
+  });
   if (CAPTURAS) {
     // Se guarda la imagen original, no una captura de ella.
     await pantalla(390, 844);
@@ -506,6 +530,146 @@ async function anio() {
     await foto('13-claro');
     await ver('#patrones?ver=mes');
     await foto('14-claro-mes');
+  });
+}
+
+/** Lo que trajo la 2.1: volver sin culpa, no perder nada y no estorbar. */
+async function regresos() {
+  const sembrar = (extra = '') => js(`const D = await import('./js/dominio.js'); const { IDEAS } = await import('./js/ideas.js'); const e = await import('./js/estado.js');
+    const reg = (habito, fecha, estado = 'completo', nota = '') => ({ clave: D.clave(habito, fecha), habito, fecha, estado, nota, editado: 1 });
+    const habitos = ['leer', 'entrenar', 'estudiar'].map((k, i) => D.crearHabito(IDEAS[k], { id: k, hoy: '2026-03-02', ranura: i }));
+    const datos = { habitos, registros: habitos.map((x) => reg(x.id, '2026-03-02')), revisiones: [], lineas: [] }; ${extra}
+    await e.reemplazar(datos);`);
+  await fijarFecha('2026-03-10T12:00:00');
+  await abrir();
+  await sembrar();
+  await abrir();
+
+  await paso('al volver hay un solo recado, y los días fuera no cuentan', async () => {
+    assert.equal(await js(`return document.querySelectorAll('.aviso, .porque').length`), 0);
+    assert.match(await texto('.recado'), /Hace días que no pasas\. Con una cosa pequeña basta hoy: 2 páginas\./);
+    await foto('40-regreso');
+    const seca = `document.querySelector('.arbol').getAttribute('aria-label').includes('seca')`;
+    assert.ok(await js(`return ${seca}`));
+    await clic('#estuve-fuera');
+    await hasta(`!document.querySelector('#estuve-fuera')`);
+    assert.ok(!await js(`return ${seca}`));
+    assert.equal(await js(`return document.querySelectorAll('.habito').length`), 3);
+    await clic('.mensaje .enlace');
+    await hasta(`document.querySelector('#estuve-fuera')`);
+    await clic('#estuve-fuera');
+    await hasta(`!document.querySelector('#estuve-fuera')`);
+  });
+
+  await paso('lo marcado se pliega al volver a entrar, y se puede corregir', async () => {
+    await clic('#completo-leer');
+    await hasta(`document.querySelector('#completo-leer[aria-pressed=true]')`);
+    assert.equal(await js(`return document.querySelectorAll('.plegada').length`), 0, 'recién marcado sigue abierto');
+    await escribir('#nota-leer', 'en el bus');
+    await ver('#patrones');
+    await ver('#hoy');
+    assert.match(await texto('.plegada summary'), /Leer[^]*10 páginas[^]*en el bus/);
+    await foto('41-plegado');
+  });
+
+  await paso('borrar una marca se puede deshacer, con su nota; el toque doble no borra', async () => {
+    await clic('#completo-leer');
+    await hasta(`document.querySelector('.mensaje')?.innerText.includes('Marca y nota borradas')`);
+    assert.equal(await js(`return document.querySelector('#nota-leer')`), null);
+    await clic('.mensaje .enlace');
+    await hasta(`document.querySelector('#nota-leer')?.value === 'en el bus'`);
+    await clic('#minimo-entrenar');
+    await hasta(`document.querySelector('#minimo-entrenar[aria-pressed=true]')`);
+    await clic('#minimo-entrenar');
+    await espera(150);
+    assert.ok(await js(`return document.querySelector('#minimo-entrenar').ariaPressed === 'true'`));
+  });
+
+  await paso('«Lo demás, hoy no» aparece solo si ayuda, y se deshace', async () => {
+    assert.equal(await js(`return document.querySelector('#lo-demas')`), null, 'queda uno solo');
+    await espera(500);
+    await clic('#minimo-entrenar');
+    await hasta(`document.querySelector('#lo-demas')`);
+    await clic('#lo-demas');
+    await hasta(`document.querySelector('.cierre')`);
+    assert.equal(await js(`return document.querySelectorAll('.opcion.no[aria-pressed=true]').length`), 2);
+    await clic('.mensaje .enlace');
+    await hasta(`document.querySelector('#lo-demas')`);
+  });
+
+  await paso('un momento que cruza al otro día cuenta para el que empezó', async () => {
+    await fijarFecha('2026-03-10T23:50:00');
+    await abrir('#momento/estudiar');
+    await clic('#empezar');
+    await hasta(`document.querySelector('.falta')`);
+    await fijarFecha('2026-03-11T08:00:00');
+    await abrir('#momento/estudiar');
+    assert.match(await texto('.zona-momento'), /Lo empezaste ayer: cuenta para ese día/);
+    await clic('#fue-minimo');
+    await hasta(`location.hash === '#hoy?dia=2026-03-10'`);
+    assert.deepEqual(await js(`const { datos } = await import('./js/estado.js'); return datos.registros.filter((r) => r.habito === 'estudiar').map((r) => r.fecha).sort()`), ['2026-03-02', '2026-03-10']);
+  });
+
+  await paso('un formulario a medias no se vacía solo, y el error se va al corregir', async () => {
+    await ver('#habito/nuevo');
+    assert.equal(await js(`return document.querySelectorAll('.ideas li').length`), 3, 'solo ideas sin usar');
+    await clic('.formulario .principal');
+    assert.match(await texto('#e-nombre'), /nombre corto/);
+    await escribir('#c-nombre', 'Caminar');
+    assert.equal(await texto('#e-nombre'), '');
+    await js(`document.querySelector('.formulario .principal').focus(); dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })); new BroadcastChannel('raiz').postMessage('cambio');`);
+    await espera(250);
+    assert.equal(await js(`return document.querySelector('#c-nombre').value`), 'Caminar');
+  });
+
+  await paso('cada semana guarda su borrador de revisión', async () => {
+    await fijarFecha('2026-03-10T12:00:00'); // Martes: toca la semana anterior.
+    await abrir('#revision');
+    await escribir('#r-funciono', 'a medias');
+    await fijarFecha('2026-03-11T12:00:00');
+    await abrir('#revision');
+    assert.equal(await js(`return document.querySelector('#r-funciono').value`), '');
+    await escribir('#r-funciono', 'otra');
+    await abrir('#revision');
+    assert.match(await texto('.recado'), /Dejaste a medias la del 2 al 8 de marzo/);
+    await clic('.recado a');
+    await hasta(`document.querySelector('#r-funciono').value === 'a medias'`);
+    await foto('42-revision');
+    await clic('.formulario .principal');
+    await hasta(`location.hash === '#arbol'`);
+    await abrir('#revision');
+    assert.equal(await js(`return document.querySelector('#r-funciono').value`), 'otra');
+  });
+
+  await paso('atrasar el corte del día no esconde el hábito recién creado', async () => {
+    await fijarFecha('2026-03-12T05:00:00');
+    await abrir();
+    await js(`const D = await import('./js/dominio.js'); const { IDEAS } = await import('./js/ideas.js'); const e = await import('./js/estado.js');
+      await e.guardarHabito(D.crearHabito(IDEAS.ingles, { id: 'ingles', hoy: e.hoy(), ranura: 3 })); await e.marcar('ingles', e.hoy(), 'minimo'); await e.cambiarCorte(6);`);
+    await abrir('#arbol');
+    assert.equal(await js(`return document.querySelectorAll('.rama').length`), 4);
+    await ver('#hoy');
+    assert.match(await texto('h1'), /11 de marzo/);
+    assert.ok(await js(`return document.querySelector('#minimo-ingles').ariaPressed === 'true'`));
+  });
+
+  await paso('si no se puede guardar, lo dice; y se recupera si la conexión se cierra', async () => {
+    await js(`const real = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = () => { throw new DOMException('lleno', 'QuotaExceededError'); };
+      const l = document.querySelector('#linea'); l.value = 'x'; l.dispatchEvent(new Event('input')); await new Promise((r) => setTimeout(r, 150)); IDBObjectStore.prototype.put = real;`);
+    assert.match(await texto('.mensaje'), /No se pudo guardar lo último/);
+    errores.splice(0, errores.length, ...errores.filter((e) => !/No se pudo guardar/.test(e)));
+    await js(`const real = IDBDatabase.prototype.transaction; let veces = 0;
+      IDBDatabase.prototype.transaction = function (...a) { if (!veces++) this.close(); return real.apply(this, a); };
+      const e = await import('./js/estado.js'); await e.escribirLinea('2026-03-11', 'recuperada'); IDBDatabase.prototype.transaction = real;`);
+    await abrir();
+    assert.equal(await js(`return document.querySelector('#linea').value`), 'recuperada');
+  });
+
+  await paso('el tema claro no destella oscuro al abrir', async () => {
+    await js(`const e = await import('./js/estado.js'); await e.ajustar('tema', 'claro'); (await import('./js/vistas/ajustes.js')).aplicarTema();`);
+    await abrir();
+    assert.equal(await js(`return document.querySelector('meta[name=theme-color]').content`), '#e9ecea');
+    assert.equal(await js(`return localStorage.getItem('raiz-tema')`), 'claro');
   });
 }
 

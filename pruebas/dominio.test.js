@@ -129,7 +129,7 @@ test('el respaldo se recuerda cada semana y se puede posponer', () => {
 });
 
 test('exportar e importar devuelve lo mismo', () => {
-  const datos = { habitos: [habito()], registros: [reg('2026-01-05', 'no', 'turno doble')], revisiones: [{ semana: '2026-01-05', funciono: 'a', noFunciono: 'b', ajuste: 'c', editado: 3 }], lineas: [{ fecha: '2026-01-05', texto: 'llovió', editado: 4 }] };
+  const datos = { habitos: [{ ...habito(), editado: 5 }], registros: [reg('2026-01-05', 'no', 'turno doble')], revisiones: [{ semana: '2026-01-05', funciono: 'a', noFunciono: 'b', ajuste: 'c', editado: 3 }], lineas: [{ fecha: '2026-01-05', texto: 'llovió', editado: 4 }] };
   const { omitidos, ...vuelta } = D.leerCopia(JSON.stringify(D.armarCopia(datos, 'x')));
   assert.deepEqual(vuelta, datos);
   assert.equal(omitidos, 0);
@@ -165,4 +165,50 @@ test('el recuerdo sale de notas de hace al menos una semana', () => {
   const r = [reg('2026-01-01', 'completo', 'x'), reg('2026-01-05', 'completo', 'siete')];
   assert.equal(D.recuerdo(r, '2026-01-12').nota, 'siete');
   assert.equal(D.recuerdo([reg('2026-01-05', 'no', 'cansado')], '2026-01-12'), null, 'solo días cumplidos');
+});
+
+test('una ausencia se avisa una sola vez, aunque se use la app a diario', () => {
+  const b = { ...habito(), id: 'b' };
+  const r = [reg('2026-01-05')];
+  const llaves = new Set();
+  for (let i = 1; i < 12; i++) {
+    const hoy = F.sumar('2026-01-05', i);
+    r.push(reg(hoy, 'minimo', '', 'b'));
+    for (const a of D.proximosAvisos([habito(), b], idx(...r), hoy)) if (a.fecha <= hoy) llaves.add(`${a.habito}|${a.ausencia}`);
+  }
+  assert.deepEqual([...llaves], ['a|2026-01-05']);
+});
+
+test('empezar un jueves no inventa días flojos', () => {
+  const h = { ...habito(), creado: '2026-01-01' }; // jueves
+  const r = Array.from({ length: 40 }, (_, i) => reg(F.sumar('2026-01-01', i)));
+  const p = D.promedioPorDia(r, '2026-02-10');
+  assert.deepEqual(p.promedios, Array(7).fill(1));
+  assert.equal(D.diaFirme([h], r, '2026-02-10'), null);
+  const soloLunes = Array.from({ length: 8 }, (_, i) => reg(F.sumar('2026-01-05', i * 7)));
+  assert.equal(D.diaFirme([h], soloLunes, '2026-03-02').dia, 1);
+});
+
+test('estuve fuera: esos días no son faltas ni secan', () => {
+  const r = idx(reg('2026-01-05'));
+  assert.ok(D.aviso(habito(), r, '2026-01-20'));
+  const [h] = D.estuveFuera([habito()], r, '2026-01-20');
+  assert.deepEqual(h.pausas.at(-1), { desde: '2026-01-06', hasta: '2026-01-20' });
+  assert.equal(D.aviso(h, r, '2026-01-20'), null);
+  assert.equal(D.sequedad(h, r, '2026-01-20'), 0);
+  assert.ok(D.existe(h, '2026-01-20'));
+});
+
+test('el aviso no dice «dos días» si fueron dos semanas', () => {
+  const domingos = { ...habito(), creado: '2026-01-04', horarios: [{ desde: '2026-01-04', dias: [0] }] };
+  const a = D.aviso(domingos, idx(reg('2026-01-04')), '2026-01-25');
+  assert.match(D.textoAviso(a), /^Las dos últimas veces no salió Leer\./);
+});
+
+test('al combinar gana el plan editado más tarde', () => {
+  const vacio = { registros: [], revisiones: [], lineas: [] };
+  const viejo = { ...habito(), editado: 1 };
+  const nuevo = { ...habito(), nombre: 'Leer mejor', editado: 2 };
+  assert.equal(D.combinar({ habitos: [viejo], ...vacio }, { habitos: [nuevo], ...vacio }).habitos[0].nombre, 'Leer mejor');
+  assert.equal(D.combinar({ habitos: [nuevo], ...vacio }, { habitos: [viejo], ...vacio }).habitos[0].nombre, 'Leer mejor');
 });
