@@ -1,0 +1,401 @@
+// Prueba de punta a punta en Chrome real, sin dependencias: `npm run test:navegador`.
+// Usa un perfil temporal: no toca tus datos ni tu Chrome. Con --capturas guarda imágenes.
+// Son cuatro partes independientes que corren a la vez, cada una con su Chrome.
+// Para correr una sola: node pruebas/navegador.mjs --parte=copias
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { iniciar } from '../herramientas/servidor.mjs';
+
+const PARTE = process.argv.find((a) => a.startsWith('--parte='))?.slice(8);
+if (!PARTE) {
+  const lanzar = (parte) => new Promise((ok) => {
+    const p = spawn(process.execPath, [fileURLToPath(import.meta.url), `--parte=${parte}`, ...process.argv.slice(2)]);
+    let salida = '';
+    for (const canal of [p.stdout, p.stderr]) canal.on('data', (d) => { salida += d; });
+    p.on('exit', (codigo) => { console.log(`[${parte}]\n${salida}`); ok(codigo); });
+  });
+  const codigos = await Promise.all(['flujo', 'copias', 'pantallas', 'anio'].map(lanzar));
+  process.exit(codigos.some(Boolean) ? 1 : 0);
+}
+
+const CAPTURAS = process.argv.includes('--capturas') && fileURLToPath(new URL('./capturas/', import.meta.url));
+const chrome = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && existsSync(p));
+if (!chrome) throw new Error('No encontré Chrome. Indica su ruta en la variable CHROME.');
+
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const temporal = mkdtempSync(join(tmpdir(), 'raiz-prueba-'));
+let servidor = await iniciar(0);
+const { port } = servidor.address();
+const URL_APP = `http://localhost:${port}/`;
+const proceso = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(temporal, 'perfil')}`,
+  // Avisos dentro de Chrome, no en el centro de notificaciones de Windows.
+  '--disable-features=NativeNotifications', '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+const ws = await new Promise((ok, mal) => {
+  let texto = '';
+  proceso.stderr.on('data', (d) => {
+    texto += d;
+    const m = texto.match(/ws:\/\/\S+/);
+    if (m) ok(new WebSocket(m[0]));
+  });
+  proceso.once('exit', () => mal(new Error(`Chrome no abrió: ${texto}`)));
+});
+await new Promise((ok) => ws.addEventListener('open', ok));
+
+let n = 0;
+const pendientes = new Map();
+const oyentes = [];
+ws.addEventListener('message', ({ data }) => {
+  const m = JSON.parse(data);
+  if (m.id) {
+    const { ok, mal } = pendientes.get(m.id);
+    pendientes.delete(m.id);
+    if (m.error) mal(new Error(m.error.message)); else ok(m.result);
+  } else oyentes.forEach((f) => f(m));
+});
+const enviar = (method, params = {}, sessionId) => new Promise((ok, mal) => {
+  pendientes.set(++n, { ok, mal });
+  ws.send(JSON.stringify({ id: n, method, params, sessionId }));
+});
+
+const { targetId } = await enviar('Target.createTarget', { url: 'about:blank' });
+const { sessionId } = await enviar('Target.attachToTarget', { targetId, flatten: true });
+const cdp = (m, p) => enviar(m, p, sessionId);
+const errores = [];
+let registroSW;
+oyentes.push((m) => {
+  if (m.method === 'Runtime.exceptionThrown') errores.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errores.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errores.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
+  if (m.method === 'ServiceWorker.workerRegistrationUpdated') {
+    // Chrome registra también los de sus extensiones: solo interesa el de Raíz.
+    registroSW = m.params.registrations.find((r) => r.scopeURL === URL_APP)?.registrationId ?? registroSW;
+  }
+});
+for (const d of ['Page', 'Runtime', 'Log', 'ServiceWorker']) await cdp(`${d}.enable`);
+
+const js = async (codigo) => {
+  const r = await cdp('Runtime.evaluate', { expression: `(async () => { ${codigo} })()`, awaitPromise: true, returnByValue: true, userGesture: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+};
+const hasta = async (condicion, que = condicion) => {
+  for (let i = 0; i < 100; i++) {
+    if (await js(`return Boolean(${condicion})`).catch(() => false)) return;
+    await espera(50);
+  }
+  throw new Error(`Se agotó la espera: ${que}`);
+};
+let reloj;
+/** Fija el "ahora" de la página, para probar turnos, domingos y ausencias. */
+const fijarFecha = async (iso) => {
+  if (reloj) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: reloj });
+  const { identifier } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    const Real = Date, salto = new Real('${iso}').getTime() - Real.now();
+    globalThis.Date = class extends Real { constructor(...a) { a.length ? super(...a) : super(Real.now() + salto); } static now() { return Real.now() + salto; } };
+  }` });
+  reloj = identifier;
+};
+const abrir = async (hash = '') => {
+  await cdp('Page.navigate', { url: 'about:blank' });
+  await cdp('Page.navigate', { url: URL_APP + hash });
+  await hasta(`document.querySelector('#menu a')`, `abrir ${hash}`);
+};
+const ver = async (hash) => { await js(`location.hash = '${hash}'`); await espera(120); };
+const clic = (selector) => js(`const e = document.querySelector(${JSON.stringify(selector)}); if (!e) throw new Error('No está: ' + ${JSON.stringify(selector)}); e.click();`);
+const escribir = (selector, valor) => js(`const e = document.querySelector('${selector}'); e.value = ${JSON.stringify(valor)}; e.dispatchEvent(new Event('input', { bubbles: true }));`);
+const texto = (selector = '#vista') => js(`return document.querySelector('${selector}')?.innerText ?? ''`);
+const pantalla = (width, height, mobile = true) => cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+const foto = async (nombre, ms = 150) => {
+  if (!CAPTURAS) return;
+  mkdirSync(CAPTURAS, { recursive: true });
+  await espera(ms);
+  const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(CAPTURAS, `${nombre}.png`), Buffer.from(data, 'base64'));
+};
+const sinDesborde = async (donde) => assert.ok(await js(`return document.documentElement.scrollWidth <= innerWidth`), `desborde horizontal en ${donde}`);
+
+let bien = 0;
+let mal = 0;
+const paso = async (nombre, f) => {
+  try { await f(); bien++; console.log(`✔ ${nombre}`); } catch (e) { mal++; console.log(`✖ ${nombre}\n  ${e.message}`); }
+};
+
+try {
+  await pantalla(390, 844);
+  await { flujo, copias, pantallas, anio }[PARTE]();
+  await paso('sin errores en la consola', async () => assert.deepEqual(errores, []));
+} finally {
+  await cerrar();
+}
+console.log(`\n${bien} bien, ${mal} mal`);
+process.exit(mal ? 1 : 0);
+
+async function flujo() {
+  await fijarFecha('2026-03-04T20:00:00'); // miércoles
+
+  await paso('abre vacía e invita a empezar', async () => {
+    await abrir();
+    assert.match(await texto(), /Cada hábito será una rama/);
+    await foto('01-bienvenida');
+  });
+
+  await paso('no deja crear un hábito sin el plan completo', async () => {
+    await ver('#habito/nuevo');
+    await escribir('#c-nombre', 'Leer');
+    await clic('.formulario .principal');
+    assert.match(await texto('#e-si'), /Falta la señal/);
+    assert.match(await texto('#e-minima'), /día malo/);
+    assert.equal(await js(`return location.hash`), '#habito/nuevo');
+    await escribir('#c-si', 'son las 7:00');
+    assert.match(await texto(), /Eso parece una hora/);
+    await foto('02-formulario');
+  });
+
+  await paso('crea un hábito desde una idea', async () => {
+    await ver('#habito/nuevo?idea=leer');
+    await clic('.formulario .principal');
+    await hasta(`document.querySelector('.habito')`);
+    assert.match(await texto('.plan'), /Si termino de almorzar, entonces leo 2 páginas\./);
+  });
+
+  await paso('marca Completo, sale una hoja y se conserva al recargar', async () => {
+    await clic('.opcion.completo');
+    await hasta(`document.querySelectorAll('.hoja').length === 1`);
+    assert.equal(await js(`return document.querySelectorAll('.hoja.nueva').length`), 1);
+    await escribir('.campo-nota', 'empecé por fin');
+    await foto('03-primera-hoja', 1200);
+    await abrir();
+    assert.equal(await js(`return document.querySelector('.opcion.completo').getAttribute('aria-pressed')`), 'true');
+    assert.equal(await js(`return document.querySelector('.campo-nota').value`), 'empecé por fin');
+  });
+
+  await paso('tocar la misma opción la desmarca; Mínimo y No hoy también se guardan', async () => {
+    await clic('.opcion.completo');
+    await hasta(`document.querySelectorAll('.hoja').length === 0`);
+    await clic('.opcion.no');
+    await hasta(`document.querySelector('.opcion.no[aria-pressed=true]')`);
+    assert.equal(await js(`return document.querySelectorAll('.hoja').length`), 0);
+    await clic('.opcion.minimo');
+    await hasta(`document.querySelectorAll('.hoja').length === 1`);
+  });
+
+  await paso('después de medianoche sigue contando el mismo día', async () => {
+    await fijarFecha('2026-03-05T01:30:00');
+    await abrir();
+    assert.match(await texto(), /aún cuenta como miércoles/);
+    assert.match(await texto('h1'), /4 de marzo/);
+  });
+
+  await paso('un día sin marcar calla; dos seguidos avisan', async () => {
+    await fijarFecha('2026-03-06T12:00:00');
+    await abrir();
+    assert.equal(await js(`return document.querySelector('.aviso')`), null);
+    await fijarFecha('2026-03-07T12:00:00');
+    await abrir();
+    assert.match(await texto('.aviso'), /Van dos días sin Leer\. Hoy basta con: 2 páginas\./);
+    await foto('04-aviso');
+  });
+
+  await paso('si queda abierta hasta el otro día, se pone al día sola', async () => {
+    await clic('.opcion.no');
+    await hasta(`document.querySelector('.campo-nota')`);
+    await js(`document.querySelector('.campo-nota').focus();
+      const Antes = Date; globalThis.Date = class extends Antes { constructor(...a) { a.length ? super(...a) : super(Antes.now() + 864e5); } static now() { return Antes.now() + 864e5; } };
+      document.dispatchEvent(new Event('visibilitychange'));`);
+    assert.match(await texto('h1'), /8 de marzo/);
+    await abrir();
+    await clic('.opcion.no');
+    await hasta(`!document.querySelector('.campo-nota')`);
+  });
+
+  await paso('se puede marcar un día pasado', async () => {
+    await clic('#dia-antes');
+    await hasta(`document.querySelector('h1').textContent === 'ayer'`);
+    await clic('.opcion.completo');
+    await hasta(`document.querySelectorAll('.hoja').length === 2`);
+    await ver('#hoy');
+    assert.equal(await js(`return document.querySelector('.aviso')`), null);
+  });
+
+  await paso('el domingo ofrece la revisión, la guarda y recuerda el ajuste', async () => {
+    await fijarFecha('2026-03-08T19:00:00');
+    await abrir();
+    assert.match(await texto(), /La semana está lista/);
+    await ver('#revision');
+    await escribir('#r-funciono', 'leer apenas almuerzo');
+    await escribir('#r-ajuste', 'dejar el libro en la mesa');
+    await abrir('#revision');
+    assert.equal(await js(`return document.querySelector('#r-ajuste').value`), 'dejar el libro en la mesa', 'borrador');
+    await clic('.formulario .principal');
+    await hasta(`location.hash === '#arbol' && document.querySelector('.flores circle')`);
+    await ver('#hoy');
+    assert.match(await texto('.recado'), /Esta semana decidiste: «?dejar el libro en la mesa/);
+  });
+
+}
+
+async function copias() {
+  await fijarFecha('2026-03-08T19:00:00');
+  await abrir();
+  await js(`const D = await import('./js/dominio.js'); const { IDEAS } = await import('./js/ideas.js'); const e = await import('./js/estado.js');
+    const reg = (fecha, estado) => ({ clave: D.clave('a', fecha), habito: 'a', fecha, estado, nota: '', editado: 1 });
+    await e.reemplazar({ habitos: [D.crearHabito(IDEAS.leer, { id: 'a', hoy: '2026-03-04', ranura: 0 })],
+      registros: [reg('2026-03-04', 'minimo'), reg('2026-03-06', 'completo')],
+      revisiones: [{ semana: '2026-03-02', funciono: 'x', noFunciono: '', ajuste: '', editado: 1 }] });`);
+
+  await paso('a la semana recuerda la copia, y exportar la descarga', async () => {
+    await fijarFecha('2026-03-13T12:00:00');
+    await abrir();
+    assert.match(await texto(), /aún no tiene copia/);
+    const carpeta = join(temporal, 'descargas');
+    mkdirSync(carpeta);
+    await enviar('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: carpeta });
+    await clic('#copia-ya');
+    let archivo;
+    for (let i = 0; i < 60 && !archivo; i++) { await espera(50); archivo = readdirSync(carpeta).find((f) => f.endsWith('.json')); }
+    assert.equal(archivo, 'raiz-2026-03-13.json');
+    const copia = JSON.parse(readFileSync(join(carpeta, archivo), 'utf8'));
+    assert.deepEqual([copia.habitos.length, copia.registros.length, copia.revisiones.length], [1, 2, 1]);
+    assert.doesNotMatch(await texto(), /aún no tiene copia/);
+    copia.habitos.push({ ...copia.habitos[0], id: 'otro', nombre: '<img src=x onerror=alert(1)>' });
+    writeFileSync(join(carpeta, 'con-otro.json'), JSON.stringify(copia));
+    writeFileSync(join(carpeta, 'ajeno.json'), '{"hola":1}');
+  });
+
+  const elegirArchivo = async (nombre) => {
+    const { root } = await cdp('DOM.getDocument');
+    const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector: '#archivo' });
+    await cdp('DOM.setFileInputFiles', { nodeId, files: [join(temporal, 'descargas', nombre)] });
+  };
+  await paso('importar rechaza un archivo ajeno, combina uno bueno y se puede deshacer', async () => {
+    await ver('#ajustes');
+    await elegirArchivo('ajeno.json');
+    await hasta(`document.querySelector('.mensaje')?.innerText.includes('no es una copia de Raíz')`);
+    await elegirArchivo('con-otro.json');
+    await hasta(`document.querySelector('dialog[open]')`);
+    await foto('05-importar');
+    await clic('dialog button[value=combinar]');
+    await hasta(`document.querySelector('.mensaje')?.innerText.includes('2 hábitos')`);
+    await ver('#hoy');
+    assert.equal(await js(`return document.querySelectorAll('.habito').length`), 2);
+    assert.equal(await js(`return document.querySelectorAll('.lista img').length`), 0, 'el texto importado no se ejecuta');
+    await clic('.mensaje .enlace');
+    await hasta(`document.querySelectorAll('.habito').length === 1`);
+  });
+
+  await paso('avisa en segundo plano una sola vez', async () => {
+    await enviar('Browser.grantPermissions', { origin: URL_APP.slice(0, -1), permissions: ['notifications'] });
+    await js(`const { active } = await navigator.serviceWorker.ready;
+      while (active.state !== 'activated') await new Promise((r) => setTimeout(r, 20));
+      const e = await import('./js/estado.js'); await e.ajustar('avisos', [{ habito: 'x', fecha: '2020-01-01', texto: 'Van dos días sin Leer.' }]);`);
+    const vistos = () => js(`return (await (await navigator.serviceWorker.ready).getNotifications()).map((x) => x.body)`);
+    const despertar = () => cdp('ServiceWorker.dispatchPeriodicSyncEvent', { origin: URL_APP.slice(0, -1), registrationId: registroSW, tag: 'raiz-avisos' });
+    await despertar();
+    for (let i = 0; i < 100 && !(await vistos()).length; i++) await espera(50);
+    assert.deepEqual(await vistos(), ['Van dos días sin Leer.']);
+    await js(`for (const x of await (await navigator.serviceWorker.ready).getNotifications()) x.close();`);
+    for (let i = 0; i < 100 && (await vistos()).length; i++) await espera(50);
+    assert.deepEqual(await vistos(), [], 'el primer aviso se cerró');
+    await despertar();
+    await espera(500);
+    assert.deepEqual(await vistos(), [], 'no se repite');
+  });
+
+  await paso('funciona con el servidor apagado', async () => {
+    servidor.closeAllConnections();
+    await new Promise((r) => servidor.close(r));
+    servidor = null;
+    await assert.rejects(fetch(URL_APP));
+    await abrir();
+    assert.equal(await js(`return document.querySelectorAll('.habito').length`), 1);
+    await clic('.opcion.minimo');
+    await hasta(`document.querySelectorAll('.hoja').length === 3`);
+  });
+
+}
+
+/** Llena la app con un año inventado, con nombres y notas creíbles. */
+async function sembrarAnio() {
+  await fijarFecha('2026-12-20T20:00:00'); // domingo
+  await abrir();
+  await js(`const { arbolDeEjemplo } = await import('./js/ejemplo.js'); const { IDEAS } = await import('./js/ideas.js'); const e = await import('./js/estado.js');
+    const d = arbolDeEjemplo('2026-12-20'); const ideas = Object.values(IDEAS);
+    d.habitos.forEach((h, i) => Object.assign(h, { ...ideas[i], dias: undefined, umbral: h.umbral }));
+    d.registros = d.registros.filter((r) => r.fecha < '2026-12-20');
+    const notas = ['turno doble, llegué fundido', 'me dormí en el bus', 'visita en la casa'];
+    d.registros.filter((r) => r.estado === 'no').forEach((r, i) => { r.nota = notas[i % 3]; });
+    d.registros.find((r) => r.habito === 'ejemplo-0' && r.fecha >= '2026-11-20' && r.estado === 'completo').nota = 'terminé el capítulo en la sala de espera';
+    d.revisiones.at(-1).ajuste = 'dejar los audífonos junto a las llaves';
+    await e.reemplazar(d);`);
+}
+
+async function pantallas() {
+  await sembrarAnio();
+  await paso('con un año de datos, ninguna pantalla se desborda en 320, 390 y 1280 px', async () => {
+    for (const [ancho, alto, sufijo] of [[390, 844, ''], [320, 640, '-320'], [1280, 800, '-pc']]) {
+      await pantalla(ancho, alto, ancho < 900);
+      for (const [hash, nombre] of [['#hoy', 'hoy'], ['#arbol', 'arbol'], ['#patrones', 'semana'], ['#patrones?ver=mes', 'mes'], ['#revision', 'revision'], ['#ajustes', 'ajustes'], ['#habito/ejemplo-1', 'editar']]) {
+        await abrir(hash);
+        await sinDesborde(`${nombre} a ${ancho} px`);
+        await foto(`10-${nombre}${sufijo}`);
+      }
+    }
+  });
+}
+
+async function anio() {
+  await sembrarAnio();
+  await paso('marcar con un año de hojas es inmediato', async () => {
+    await abrir('#hoy');
+    const ms = await js(`const t = performance.now(); document.querySelector('.opcion.completo').click(); while (!document.querySelector('.hoja.nueva')) await new Promise((r) => setTimeout(r)); return performance.now() - t;`);
+    assert.ok(ms < 400, `marcar tardó ${Math.round(ms)} ms`);
+    console.log(`  (marcar con un año de hojas: ${Math.round(ms)} ms)`);
+  });
+
+  await paso('tocar una hoja cuenta qué día fue, y el árbol se reproduce', async () => {
+    await ver('#arbol');
+    await js(`const r = [...document.querySelectorAll('.hoja')].at(-40).getBoundingClientRect();
+      document.querySelector('.arbol').dispatchEvent(new MouseEvent('click', { clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, bubbles: true }));`);
+    assert.match(await texto('.pie-escena'), /^[^,]+, .+:/);
+    await foto('11-hoja-tocada');
+    const total = await js(`return document.querySelectorAll('.hoja').length`);
+    await clic('#crecer');
+    await espera(700);
+    assert.ok(await js(`return document.querySelectorAll('.hoja').length`) < total);
+    await clic('.rama');
+  });
+
+  await paso('completar el día cierra con una nota vieja; tema claro', async () => {
+    await ver('#hoy');
+    for (const id of await js(`return [...document.querySelectorAll('.lista > .habito .opcion.minimo')].map((b) => b.id)`)) {
+      await js(`const b = document.getElementById('${id}'); if (b.getAttribute('aria-pressed') !== 'true') b.click();`);
+      await espera(80);
+    }
+    assert.match(await texto('.cierre'), /Listo por hoy/);
+    await js(`scrollTo(0, document.body.scrollHeight)`);
+    await foto('12-cierre');
+    await ver('#ajustes');
+    await clic('#tema-claro');
+    await espera(100);
+    await ver('#hoy');
+    await foto('13-claro');
+    await ver('#patrones?ver=mes');
+    await foto('14-claro-mes');
+  });
+}
+
+async function cerrar() {
+  const cerrado = new Promise((r) => proceso.once('exit', r));
+  enviar('Browser.close').catch(() => {}); // Chrome puede cerrarse sin alcanzar a responder.
+  await Promise.race([cerrado, espera(4000)]);
+  servidor?.closeAllConnections();
+  servidor?.close();
+  try { rmSync(temporal, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* Windows a veces suelta tarde los archivos */ }
+}
