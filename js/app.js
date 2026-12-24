@@ -1,6 +1,6 @@
 // Arranque y navegación. Cada pantalla es una función que devuelve { nodo, alSalir? }.
-import { alCambiarEnOtraPestana, cargar, hoy } from './estado.js';
-import { instalacion } from './sistema.js';
+import { alCambiarEnOtraPestana, cargar, datos, hoy } from './estado.js';
+import { cuidarDatos, instalacion } from './sistema.js';
 import { avisar, h, icono } from './ui.js';
 import { aplicarTema, vistaAjustes } from './vistas/ajustes.js';
 import { vistaArbol } from './vistas/arbol.js';
@@ -19,6 +19,13 @@ const MENU = [['hoy', 'Hoy'], ['arbol', 'Árbol'], ['patrones', 'Patrones'], ['r
 const vista = document.getElementById('vista');
 let salir = null;
 let diaPintado = null;
+let ultima = null; // Última pantalla dibujada.
+let origen = '#hoy'; // Última sección del menú: a ella vuelven las pantallas interiores.
+
+// Cada paso del historial recuerda su altura, para volver al mismo punto.
+history.scrollRestoration = 'manual';
+let puesto = history.state?.n ?? 0;
+const pasos = [];
 
 const ir = (destino) => {
   if (location.hash === destino) pintar();
@@ -27,31 +34,61 @@ const ir = (destino) => {
 
 /** Dibuja la pantalla actual. Con `conservar`, mantiene el foco y la posición. */
 function pintar({ conservar = false } = {}) {
-  const [ruta, consulta = ''] = location.hash.slice(1).split('?');
+  const { hash } = location;
+  const [ruta, consulta = ''] = hash.slice(1).split('?');
   const [nombre, id = ''] = ruta.split('/');
   const cual = nombre in VISTAS ? nombre : 'hoy';
   const parametros = new URLSearchParams(consulta);
-  const foco = conservar ? document.activeElement?.id : null;
+  const foco = conservar || cual === ultima ? document.activeElement?.id : null;
   const altura = scrollY;
   const abiertos = conservar ? [...vista.querySelectorAll('details[open][id]')].map((d) => d.id) : [];
 
+  if (!conservar) {
+    if (pasos[puesto]) pasos[puesto].altura = altura;
+    const conocido = history.state?.n;
+    if (conocido === undefined) {
+      puesto = ultima === null ? 0 : puesto + 1;
+      pasos.length = puesto;
+      history.replaceState({ n: puesto }, '');
+    } else puesto = conocido;
+    pasos[puesto] = { hash, altura: pasos[puesto]?.altura ?? 0 };
+    if (MENU.some(([m]) => m === cual)) origen = hash || '#hoy';
+  }
+
   salir?.();
-  const r = VISTAS[cual]({ id: decodeURIComponent(id), parametros, ir, repintar: () => pintar({ conservar: true }) });
+  const r = VISTAS[cual]({
+    id: decodeURIComponent(id), parametros, ir, origen, conservar,
+    // Un «Deshacer» puede llegar cuando ya se está en otra pantalla: no debe vaciar un formulario.
+    repintar: () => { if (location.hash === hash || !/^#(habito|momento)/.test(location.hash)) pintar({ conservar: true }); },
+  });
   salir = r.alSalir ?? null;
   vista.replaceChildren(r.nodo);
   diaPintado = hoy();
   for (const d of abiertos) document.getElementById(d)?.setAttribute('open', '');
 
+  const seccion = SECCION[cual] === 'hoy' ? origen.slice(1).split('?')[0] : SECCION[cual] ?? cual;
   document.getElementById('menu').replaceChildren(...MENU.map(([ruta2, texto]) =>
-    h('a', { href: `#${ruta2}`, 'aria-current': ruta2 === (SECCION[cual] ?? cual) ? 'page' : null }, icono(ruta2), texto)));
-  document.title = cual === 'hoy' ? 'Raíz' : `${vista.querySelector('h1')?.textContent ?? ''} | Raíz`;
-  if (conservar) {
-    if (foco) document.getElementById(foco)?.focus({ preventScroll: true });
-    scrollTo(0, altura);
-  } else {
-    scrollTo(0, 0);
+    h('a', { href: `#${ruta2}`, 'aria-current': ruta2 === seccion ? 'page' : null }, icono(ruta2), texto)));
+  const titulo = vista.querySelector('h1');
+  document.title = cual === 'hoy' ? 'Raíz' : `${titulo?.textContent ?? ''} | Raíz`;
+  const mismo = foco && document.getElementById(foco);
+  if (mismo) mismo.focus({ preventScroll: true });
+  else if (!conservar && ultima !== null && titulo) {
+    titulo.tabIndex = -1; // Quien usa lector de pantalla o teclado empieza por el título.
+    titulo.focus({ preventScroll: true });
   }
+  scrollTo(0, conservar ? altura : pasos[puesto].altura);
+  ultima = cual;
 }
+
+// Las flechas de volver retroceden de verdad cuando se puede: así se conserva la posición.
+vista.addEventListener('click', (e) => {
+  const a = e.target.closest('a.volver');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if ((pasos[puesto - 1]?.hash || '#hoy') !== a.getAttribute('href') || puesto === 0) return;
+  e.preventDefault();
+  history.back();
+});
 
 function prepararSinInternet() {
   if (!('serviceWorker' in navigator)) return;
@@ -74,24 +111,33 @@ function prepararSinInternet() {
 
 const escribiendo = () => ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName);
 
+// Si algo no se guarda, se dice. Perderlo en silencio sería peor.
+addEventListener('unhandledrejection', (e) => {
+  if (e.reason?.name === 'SinGuardar') avisar('No se pudo guardar lo último. Copia tu texto y vuelve a abrir Raíz.', null, 0);
+});
+
 try {
   await cargar();
   aplicarTema();
   addEventListener('hashchange', () => pintar());
+  matchMedia('(prefers-color-scheme: light)').addEventListener('change', aplicarTema);
+  // Un formulario a medias o un momento en curso nunca se redibujan solos.
+  const intocable = () => /^#(habito|momento)/.test(location.hash);
   // La app puede quedar abierta toda la noche: al volver, el día debe ser el correcto.
-  // Las notas se guardan al escribir; solo se respeta un formulario a medias.
-  const cambioDeDia = () => {
-    const formulario = /^#momento/.test(location.hash) || (/^#(habito|revision)/.test(location.hash) && escribiendo());
-    if (!document.hidden && hoy() !== diaPintado && !formulario) pintar({ conservar: true });
+  // Si el día cambia mientras se escribe, se espera a que termine la frase.
+  const cambioDeDia = (alVolver) => {
+    if (document.hidden || hoy() === diaPintado || intocable() || (escribiendo() && !alVolver)) return;
+    pintar({ conservar: true });
   };
-  document.addEventListener('visibilitychange', cambioDeDia);
-  setInterval(cambioDeDia, 30000);
+  document.addEventListener('visibilitychange', () => cambioDeDia(true));
+  setInterval(cambioDeDia, 30000, false);
   alCambiarEnOtraPestana(async () => {
     await cargar();
     aplicarTema();
-    if (!escribiendo()) pintar({ conservar: true });
+    if (!escribiendo() && !intocable()) pintar({ conservar: true });
   });
-  instalacion.escuchar(() => { if (!escribiendo()) pintar({ conservar: true }); });
+  instalacion.escuchar(() => { if (!escribiendo() && !intocable()) pintar({ conservar: true }); });
+  if (datos.habitos.length && instalacion.instalada()) cuidarDatos();
   pintar();
 } catch (e) {
   console.error(e);

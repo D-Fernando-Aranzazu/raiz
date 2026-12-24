@@ -1,18 +1,18 @@
 // Cuaderno de campo: quién ha llegado al árbol, cuándo y por qué.
 import { AVES } from '../aves.js';
-import { ajustar, datos, hoy as diaActual, porConocer } from '../estado.js';
+import { arribos, conocer, hoy as diaActual, porConocer } from '../estado.js';
 import { fechaLarga } from '../fechas.js';
-import { VISITANTES, llegadas, visitasDe } from '../visitantes.js';
+import { VISITANTES, visitasDe } from '../visitantes.js';
 import { h, icono, svg } from '../ui.js';
 
 const VISTA = '-22 -23 44 34';
 
 export function vistaCuaderno({ parametros }) {
   const hoy = diaActual();
-  const mapa = llegadas(datos);
+  const mapa = arribos();
   const presentes = visitasDe(mapa, hoy);
   const nuevos = porConocer();
-  if (nuevos.length) ajustar('visitantesVistos', [...mapa.keys()], false);
+  if (nuevos.length) conocer();
 
   const llegados = VISITANTES.filter((v) => mapa.has(v.id)).sort((a, b) => mapa.get(b.id).localeCompare(mapa.get(a.id)));
   const faltan = VISITANTES.filter((v) => !mapa.has(v.id));
@@ -28,7 +28,7 @@ export function vistaCuaderno({ parametros }) {
 
   return {
     nodo: h('div', { class: 'pantalla texto' },
-      h('header', { class: 'barra' }, h('a', { class: 'redondo', href: '#arbol', 'aria-label': 'Volver al árbol' }, icono('atras')), h('h1', {}, 'Cuaderno de campo')),
+      h('header', { class: 'barra' }, h('a', { class: 'redondo volver', href: '#arbol', 'aria-label': 'Volver al árbol' }, icono('atras')), h('h1', {}, 'Cuaderno de campo')),
       h('p', { class: 'nota' }, llegados.length
         ? 'Los que llegan se quedan. Cada día se posan unos distintos.'
         : 'Las aves llegan solas, por cosas que haces. La primera viene con tu primera hoja.'),

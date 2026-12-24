@@ -2,7 +2,7 @@
 // ninguno premia la perfección: premian empezar, volver, ser honesto y seguir.
 // Se calculan a partir de los registros, así que no hay nada que se pueda perder.
 import { aplica, cumplido, faltasSeguidas, indexar } from './dominio.js';
-import { diferencia, lunesDe, sumar } from './fechas.js';
+import { diaDe, diferencia, lunesDe, sumar } from './fechas.js';
 
 export const VISITANTES = [
   { id: 'copeton', nombre: 'Copetón', cientifico: 'Zonotrichia capensis', pista: 'Llega con la primera hoja.', motivo: 'Llegó con tu primera hoja.', dato: 'Vive en jardines y parques de tierra fría. Le basta una rama para quedarse.' },
@@ -35,16 +35,22 @@ export function llegadas({ habitos, registros, revisiones, lineas = [] }) {
   llega('morfo', orden.filter((x) => x.estado === 'no' && x.nota)[4]?.fecha);
   llega('carpintero', hojas[99]?.fecha);
   llega('currucutu', lineas.filter((x) => x.texto).map((x) => x.fecha).sort()[4]);
-  const tercera = revisiones.map((x) => x.semana).sort()[2];
-  llega('toche', tercera && sumar(tercera, 6));
+  // Llega el día en que se guardó; si se editó después, el domingo de esa semana.
+  const tercera = [...revisiones].sort((a, b) => a.semana.localeCompare(b.semana))[2];
+  if (tercera) {
+    const domingo = sumar(tercera.semana, 6);
+    const guardada = diaDe(new Date(tercera.editado ?? 0));
+    llega('toche', guardada >= tercera.semana && guardada < domingo ? guardada : domingo);
+  }
 
   const semanas = new Map();
   for (const h of habitos) {
     const propias = hojas.filter((x) => x.habito === h.id);
+    const ausencia = Math.max(4, h.umbral);
     llega('tucaneta', propias[49]?.fecha);
     propias.forEach((x, i) => {
-      // Volver: había hojas antes, y al menos cuatro días previstos sin ninguna.
-      if (i > 0 && diferencia(propias[i - 1].fecha, x.fecha) > 4 && faltasSeguidas(h, indice, x.fecha) >= 4) llega('barranquero', x.fecha);
+      // Volver: había hojas antes, y al menos cuatro días previstos (o su plazo) sin ninguna.
+      if (i > 0 && diferencia(propias[i - 1].fecha, x.fecha) > ausencia && faltasSeguidas(h, indice, x.fecha) >= ausencia) llega('barranquero', x.fecha);
       const lunes = lunesDe(x.fecha);
       if (!semanas.has(lunes)) semanas.set(lunes, new Map());
       if (!semanas.get(lunes).has(h.id)) semanas.get(lunes).set(h.id, x.fecha);

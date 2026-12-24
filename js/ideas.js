@@ -14,7 +14,7 @@ export const IDEAS = {
     minima: 'un párrafo', completa: '25 minutos sin celular', dias: null, umbral: 2,
   },
   ingles: {
-    nombre: 'Practicar inglés', si: 'salgo camino al trabajo', entonces: 'escucho 5 minutos en inglés',
+    nombre: 'Practicar inglés', si: 'me pongo los audífonos', entonces: 'escucho 5 minutos en inglés',
     minima: '5 minutos', completa: '20 minutos', dias: null, umbral: 2,
   },
   tio: {
@@ -23,6 +23,6 @@ export const IDEAS = {
   },
   youtube: {
     nombre: 'Menos YouTube', si: 'abro YouTube sin buscar algo puntual', entonces: 'lo cierro y me paro un momento',
-    minima: 'cerrarlo una vez', completa: 'todo el día sin YouTube suelto', dias: null, umbral: 2,
+    minima: 'cerrarlo una vez, o no abrirlo', completa: 'todo el día sin YouTube suelto', dias: null, umbral: 7,
   },
 };

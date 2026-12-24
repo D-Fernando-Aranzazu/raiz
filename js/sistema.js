@@ -1,6 +1,6 @@
 // Lo que depende del teléfono o del navegador: instalar, avisar, copias y permanencia.
 import * as D from './dominio.js';
-import { ajustar, datos, hoy } from './estado.js';
+import { ajustar, cargar, datos, hoy } from './estado.js';
 import { avisar } from './ui.js';
 
 // ---------- Instalar ----------
@@ -15,12 +15,13 @@ export const instalacion = {
   },
   escuchar(alCambiar) {
     addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); invitacion = e; alCambiar(); });
-    addEventListener('appinstalled', () => { invitacion = null; alCambiar(); });
+    addEventListener('appinstalled', () => { invitacion = null; cuidarDatos(); alCambiar(); });
   },
 };
 
 /** Pide al navegador no borrar los datos cuando falte espacio. */
 export const cuidarDatos = () => navigator.storage?.persist?.().catch(() => false);
+export const datosCuidados = async () => Boolean(await navigator.storage?.persisted?.().catch(() => false));
 
 // ---------- Avisos con la app cerrada (Android, app instalada) ----------
 export async function estadoAvisos() {
@@ -45,6 +46,7 @@ export async function apagarAvisos() {
 
 // ---------- Copias ----------
 export async function exportar() {
+  await cargar(); // Por si otra ventana escribió algo.
   const copia = JSON.stringify(D.armarCopia(datos, new Date().toISOString()), null, 1);
   const url = URL.createObjectURL(new Blob([copia], { type: 'application/json' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `raiz-${hoy()}.json` });

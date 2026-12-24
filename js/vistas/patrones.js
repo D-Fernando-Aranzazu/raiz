@@ -13,13 +13,13 @@ export function vistaPatrones({ parametros, ir }) {
   const porMes = parametros.get('ver') === 'mes';
   const nodo = h('div', { class: 'pantalla texto' }, h('h1', {}, 'Patrones'));
   if (!datos.registros.length) {
-    nodo.append(h('p', { class: 'vacio' }, 'Aquí verás qué días te va mejor y qué hábitos se caen. Aparece en cuanto marques el primero.'), h('a', { class: 'boton', href: '#hoy' }, 'Ir a Hoy'));
+    nodo.append(h('p', { class: 'vacio' }, 'Aquí verás tus semanas y cómo va cada hábito. Aparece en cuanto marques el primero.'), h('a', { class: 'boton', href: '#hoy' }, 'Ir a Hoy'));
     return { nodo };
   }
   nodo.append(h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Periodo' },
     h('button', { type: 'button', id: 'ver-semana', 'aria-pressed': String(!porMes), onclick: () => ir('#patrones') }, 'Semana'),
     h('button', { type: 'button', id: 'ver-mes', 'aria-pressed': String(porMes), onclick: () => ir('#patrones?ver=mes') }, 'Mes')));
-  nodo.append(porMes ? mes(parametros, hoy, ir) : semana(parametros, hoy, ir), notado(hoy) ?? '', mejoresDias(hoy), caidas(hoy) ?? '', razones(hoy) ?? '');
+  nodo.append(porMes ? mes(parametros, hoy, ir) : semana(parametros, hoy, ir), notado(hoy) ?? '', mejoresDias(hoy) ?? '', caidas(hoy) ?? '', razones(hoy) ?? '');
   return { nodo };
 }
 
@@ -82,32 +82,23 @@ function notado(hoy) {
   return lista.length ? h('section', {}, h('h2', {}, 'Lo que se nota'), h('ul', { class: 'notado' }, lista.map((t) => h('li', {}, t)))) : null;
 }
 
+/** Solo aparece si de verdad hay un día que se destaca: con turnos que cambian, casi nunca. */
 function mejoresDias(hoy) {
-  const p = D.promedioPorDia(datos.registros, hoy);
-  const seccion = h('section', {}, h('h2', {}, 'Qué días cumples más'));
-  if (!p) return h('section', {}, h('h2', {}, 'Qué días cumples más'), h('p', { class: 'vacio' }, 'Aparece cuando tengas dos semanas completas.'));
-  const orden = [...SEMANA].sort((a, b) => p.promedios[b] - p.promedios[a]);
-  const [alto, bajo] = [orden[0], orden.at(-1)];
-  const max = p.promedios[alto];
-  if (!max) return h('section', {}, h('h2', {}, 'Qué días cumples más'), h('p', { class: 'vacio' }, 'En las últimas semanas no hay días cumplidos para comparar.'));
-  const parejo = max - p.promedios[bajo] < 0.25;
-  seccion.append(
-    h('p', {}, parejo ? 'Todos los días te va parecido.' : `El ${nombreDia(alto)} es tu día más firme y el ${nombreDia(bajo)} el que más cuesta.`),
-    h('div', { class: 'barras', 'aria-hidden': 'true' }, SEMANA.map((n) => {
-      const v = p.promedios[n];
-      return h('div', { class: 'columna', title: `${nombreDia(n)}: ${decimal(v)} hábitos en promedio` },
-        h('span', { class: 'valor' }, !parejo && (n === alto || n === bajo) ? decimal(v) : ''),
-        h('span', { class: 'barra-dia', style: `height:${Math.round((v / max) * 88)}px` }),
-        h('span', { class: 'cabeza' }, inicialDia(n)));
-    })),
-    h('p', { class: 'nota' }, `Hábitos cumplidos por día, promedio de ${p.semanas} semanas.`),
-    h('details', { class: 'plegado' }, h('summary', {}, 'Ver los números'),
-      h('table', { class: 'numeros' }, h('tbody', {}, SEMANA.map((n) => h('tr', {}, h('th', { scope: 'row' }, nombreDia(n)), h('td', {}, decimal(p.promedios[n]))))))));
-  return seccion;
+  const p = D.diaFirme(datos.habitos, datos.registros, hoy);
+  if (!p) return null;
+  const max = p.promedios[p.dia];
+  return h('section', {}, h('h2', {}, 'Tu día más firme'),
+    h('p', {}, `El ${nombreDia(p.dia)} es cuando más cumples.`),
+    h('div', { class: 'barras', 'aria-hidden': 'true' }, SEMANA.map((n) => h('div', { class: 'columna' },
+      h('span', { class: 'valor' }, decimal(p.promedios[n])),
+      h('span', { class: 'barra-dia', style: `height:${Math.round((p.promedios[n] / max) * 88)}px` }),
+      h('span', { class: 'cabeza' }, inicialDia(n))))),
+    h('p', { class: 'solo-lector' }, SEMANA.map((n) => `${nombreDia(n)}: ${decimal(p.promedios[n])}`).join('; ')),
+    h('p', { class: 'nota' }, `Hábitos cumplidos por día, promedio de ${p.semanas} semanas. Solo cuentan los que caben cualquier día.`));
 }
 
 function caidas(hoy) {
-  const RUMBO = { cae: 'Se está cayendo', sube: 'Va mejor', igual: 'Parejo', nuevo: 'Aún es pronto para comparar' };
+  const RUMBO = { cae: 'Menos que antes', sube: 'Más que antes', igual: 'Parecido', nuevo: 'Aún es pronto para comparar' };
   const lista = D.tendencias(datos.habitos, datos.indice, hoy).filter((t) => t.ahora.previstos > 0);
   if (!lista.length) return null;
   return h('section', {}, h('h2', {}, 'Cómo va cada hábito'),
@@ -115,9 +106,9 @@ function caidas(hoy) {
     h('ul', { class: 'tendencias' }, lista.map(({ habito, ahora, antes, rumbo }) => {
       const libre = D.esFlexible(habito, hoy);
       const cuenta = (c) => (libre ? `${c.cumplidos} ${c.cumplidos === 1 ? 'día' : 'días'}` : `${c.cumplidos} de ${c.previstos} días`);
-      return h('li', {}, h('strong', {}, habito.nombre), h('span', { class: `rumbo ${rumbo}` }, RUMBO[rumbo]),
+      return h('li', {}, h('strong', {}, h('a', { href: `#rama/${encodeURIComponent(habito.id)}` }, habito.nombre)), h('span', { class: `rumbo ${rumbo}` }, RUMBO[rumbo]),
         h('span', { class: 'detalle' }, `${cuenta(ahora)}${rumbo === 'nuevo' ? '' : `, antes ${cuenta(antes)}`}`),
-        rumbo === 'cae' && h('a', { href: `#habito/${encodeURIComponent(habito.id)}` }, 'Ajustar el plan'));
+        rumbo === 'cae' && h('a', { class: 'ajustar', href: `#habito/${encodeURIComponent(habito.id)}` }, 'Ajustar el plan'));
     })));
 }
 

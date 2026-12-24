@@ -1,7 +1,7 @@
 // El árbol en grande: recorrer el tiempo, mirar una rama, tocar una hoja.
 import { estadoRama } from '../dominio.js';
 import { arbolDeEjemplo } from '../ejemplo.js';
-import { datos, hoy as diaActual } from '../estado.js';
+import { arribos as misArribos, datos, hoy as diaActual } from '../estado.js';
 import { contarHojas, crearEscena } from '../escena.js';
 import { diferencia, fechaLarga, relativa, sumar } from '../fechas.js';
 import { guardarFondo } from '../fondo.js';
@@ -14,7 +14,7 @@ export function vistaArbol({ parametros }) {
   const hoy = diaActual();
   const ejemplo = parametros.has('ejemplo');
   const base = ejemplo ? arbolDeEjemplo(hoy) : datos;
-  const arribos = llegadas(base);
+  const arribos = ejemplo ? llegadas(base) : misArribos();
   const fuente = { ...base, arribos }; // Se calcula una vez: la reproducción lo usa en cada cuadro.
   const primera = fuente.habitos.reduce((m, x) => (x.creado < m ? x.creado : m), hoy);
   const total = diferencia(primera, hoy);
@@ -76,13 +76,16 @@ export function vistaArbol({ parametros }) {
   pie.append(textoFecha());
 
   const actual = new Map(modelo.ramas.map((r) => [r.id, r]));
-  const ramas = fuente.habitos.map((x) => {
+  const verRama = h('a', { class: 'ver-rama' }, 'Ver esta rama');
+  const ramas = fuente.habitos.filter((x) => actual.has(x.id)).map((x) => {
     const r = actual.get(x.id);
     const b = h('button', {
       type: 'button', class: 'rama', 'aria-pressed': 'false', onclick: () => {
         resaltar = resaltar === x.id ? null : x.id;
         ramas.forEach((o) => o.setAttribute('aria-pressed', String(o === b && resaltar !== null)));
         escena.opciones({ resaltar });
+        verRama.remove();
+        if (resaltar && !ejemplo) { verRama.href = `#rama/${encodeURIComponent(x.id)}`; b.after(verRama); }
       },
     }, h('span', {}, x.nombre), h('small', {}, `${contarHojas(r.total)}, ${r.pausada ? 'en pausa' : estadoRama(r.seco)}`));
     return b;
@@ -94,7 +97,7 @@ export function vistaArbol({ parametros }) {
   const nodo = h('div', { class: 'pantalla con-escena' }, escena.nodo, h('div', { class: 'lista' },
     ejemplo && h('p', { class: 'recado' }, 'Este año es inventado y no se guarda. ', h('a', { href: datos.habitos.length ? '#arbol' : '#hoy' }, datos.habitos.length ? 'Ver el tuyo' : 'Empezar el mío')),
     total > 0 && h('div', { class: 'tiempo' }, boton, barra),
-    fuente.habitos.length ? h('div', { class: 'ramas', role: 'group', 'aria-label': 'Ramas' }, ramas)
+    ramas.length ? h('div', { class: 'ramas', role: 'group', 'aria-label': 'Ramas' }, ramas)
       : h('p', { class: 'vacio' }, 'Todavía es solo un tallo. La primera rama sale con tu primer hábito.'),
     arribos.size > 0 && !ejemplo && h('a', { class: 'al-cuaderno', href: '#cuaderno' },
       h('span', { class: 'fila-aves', 'aria-hidden': 'true' }, [...arribos.keys()].slice(-5).map((id) => svg(AVES[id](), { viewBox: '-22 -23 44 32' }))),

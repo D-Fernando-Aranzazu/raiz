@@ -1,15 +1,15 @@
 // Ajustes: hábitos en pausa, copias, avisos, corte del día y tema.
 import * as D from '../dominio.js';
-import { ajustar, corte, datos, guardarHabito, hoy as diaActual, reemplazar } from '../estado.js';
+import { ajustar, cambiarCorte, cargar, corte, datos, guardarHabito, hoy as diaActual, reemplazar } from '../estado.js';
 import { fechaLarga } from '../fechas.js';
-import { activarAvisos, apagarAvisos, estadoAvisos, exportar, instalacion } from '../sistema.js';
+import { activarAvisos, apagarAvisos, cuidarDatos, datosCuidados, estadoAvisos, exportar, instalacion } from '../sistema.js';
 import { tocarPrueba } from '../sonido.js';
 import { avisar, h, icono, preguntar } from '../ui.js';
 
-export const aplicarTema = () => { document.documentElement.dataset.tema = datos.meta.tema ?? 'oscuro'; };
+export const aplicarTema = () => globalThis.ponerTema(datos.meta.tema ?? 'oscuro');
 const cuantos = (d) => `${d.habitos.length} ${d.habitos.length === 1 ? 'hábito' : 'hábitos'} y ${d.registros.length} ${d.registros.length === 1 ? 'día marcado' : 'días marcados'}`;
 
-export function vistaAjustes({ repintar }) {
+export function vistaAjustes({ repintar, origen }) {
   const hoy = diaActual();
   const pausados = datos.habitos.filter((x) => D.enPausa(x, hoy));
   const u = datos.meta.ultimoRespaldo;
@@ -24,6 +24,7 @@ export function vistaAjustes({ repintar }) {
     } catch (e) {
       return avisar(e.message, null, 8000);
     }
+    await cargar(); // Por si otra ventana escribió algo.
     const previo = { habitos: datos.habitos, registros: datos.registros, revisiones: datos.revisiones, lineas: datos.lineas };
     let modo = 'reemplazar';
     if (datos.habitos.length) {
@@ -32,38 +33,41 @@ export function vistaAjustes({ repintar }) {
       if (!modo) return;
     }
     await reemplazar(modo === 'combinar' ? D.combinar(previo, copia) : copia);
+    cuidarDatos();
     repintar();
     const extra = copia.omitidos ? ` Se omitieron ${copia.omitidos} registros dañados.` : '';
     avisar(`Copia importada: ${cuantos(datos)}.${extra}`, { texto: 'Deshacer', hacer: async () => { await reemplazar(previo); repintar(); } }, 15000);
   }
 
-  const zonaAvisos = h('div', {}, h('p', { class: 'nota' }, 'Comprobando…'));
+  const zonaAvisos = h('div', { class: 'zona' }, h('p', { class: 'nota' }, 'Comprobando…'));
   const pintarAvisos = async () => {
     const estado = await estadoAvisos();
     const boton = (texto, hacer) => h('button', { type: 'button', class: 'boton', onclick: async () => { await hacer(); pintarAvisos(); } }, texto);
     zonaAvisos.replaceChildren(...{
       activo: [h('p', {}, 'Activos. Android decide el momento; no hay hora fija.'), boton('Apagar avisos', apagarAvisos)],
-      apagado: [h('p', {}, 'Un solo mensaje, sin sonido, cuando un hábito lleve dos días sin visita. Nada más.'), boton('Permitir avisos', activarAvisos)],
+      apagado: [h('p', {}, 'Un solo mensaje, sin sonido, cuando un hábito lleve días sin visita. Nada más.'), boton('Permitir avisos', activarAvisos)],
       bloqueado: [h('p', {}, 'Los bloqueaste en el navegador. Para usarlos, permite las notificaciones de esta página en sus ajustes.')],
       'no-disponible': [h('p', {}, 'Este navegador no avisa con la app cerrada. El aviso aparece en Hoy cuando la abras. En Android funciona con Chrome y Raíz instalada.')],
     }[estado]);
   };
   pintarAvisos();
+  const cuidado = h('p', { class: 'nota' });
+  datosCuidados().then((si) => { cuidado.textContent = si ? 'El navegador se comprometió a no borrar tus datos por falta de espacio.' : 'Si al dispositivo le falta espacio, el navegador podría borrar tus datos. Con Raíz instalada es mucho menos probable.'; });
 
   return {
     nodo: h('div', { class: 'pantalla texto' },
-      h('header', { class: 'barra' }, h('a', { class: 'redondo', href: '#hoy', 'aria-label': 'Volver' }, icono('atras')), h('h1', {}, 'Ajustes')),
+      h('header', { class: 'barra' }, h('a', { class: 'redondo volver', href: origen, 'aria-label': 'Volver' }, icono('atras')), h('h1', {}, 'Ajustes')),
       h('section', {}, h('h2', {}, 'Copia de tus datos'),
         h('p', {}, 'Todo vive en este dispositivo. Si se pierde o borras los datos del navegador, solo te salva una copia. ', u ? `La última es del ${fechaLarga(u, { anio: true })}.` : 'Aún no has guardado ninguna.'),
         h('div', { class: 'acciones' },
           h('button', { type: 'button', class: 'boton principal', id: 'exportar', disabled: !datos.habitos.length, onclick: async () => { await exportar(); repintar(); } }, 'Exportar copia'),
-          h('button', { type: 'button', class: 'boton', id: 'importar', onclick: () => archivo.click() }, 'Importar copia'), archivo)),
+          h('button', { type: 'button', class: 'boton', id: 'importar', onclick: () => archivo.click() }, 'Importar copia'), archivo), cuidado),
       pausados.length > 0 && h('section', {}, h('h2', {}, 'En pausa'), h('ul', { class: 'pausados' }, pausados.map((x) =>
         h('li', {}, h('a', { href: `#habito/${encodeURIComponent(x.id)}` }, x.nombre),
           h('button', { type: 'button', class: 'enlace', onclick: async () => { await guardarHabito(D.reanudar(x, hoy)); avisar(`${x.nombre} vuelve a tu lista.`); repintar(); } }, 'Reanudar'))))),
       h('section', {}, h('h2', {}, 'Avisos'), zonaAvisos),
       h('section', {}, h('h2', {}, 'Tu día termina a las'),
-        h('p', {}, h('select', { id: 'corte', 'aria-label': 'Hora en que termina tu día', onchange: async (e) => { await ajustar('corte', Number(e.target.value)); repintar(); } },
+        h('p', {}, h('select', { id: 'corte', 'aria-label': 'Hora en que termina tu día', onchange: async (e) => { await cambiarCorte(Number(e.target.value)); repintar(); } },
           [[0, 'medianoche'], ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, `${n} a. m.`])].map(([v, t]) => h('option', { value: v, selected: v === corte() }, t)))),
         h('p', { class: 'nota' }, 'Si sales tarde de un turno, lo que marques antes de esa hora cuenta para el día anterior.')),
       h('section', {}, h('h2', {}, 'Tema'), h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Tema' },

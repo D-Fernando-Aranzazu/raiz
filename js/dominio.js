@@ -102,11 +102,13 @@ export function faltasSeguidas(h, indice, hoy, tope = 60) {
 export function aviso(h, indice, hoy) {
   if (!aplica(h, hoy) || indice.has(clave(h.id, hoy))) return null;
   const dias = faltasSeguidas(h, indice, hoy);
-  return dias >= h.umbral ? { habito: h, dias } : null;
+  return dias >= h.umbral ? { habito: h, dias, corridos: aplica(h, sumar(hoy, -1)) && aplica(h, sumar(hoy, -2)) } : null;
 }
 
-export function textoAviso({ habito, dias }) {
-  const inicio = dias === 2 ? `Van dos días sin ${habito.nombre}.` : `Hace días no pasas por ${habito.nombre}.`;
+export function textoAviso({ habito, dias, corridos = true }) {
+  // «Van dos días» solo si fueron dos días seguidos; un hábito de domingos lleva dos semanas.
+  const inicio = dias !== 2 ? `Hace días no pasas por ${habito.nombre}.`
+    : corridos ? `Van dos días sin ${habito.nombre}.` : `Las dos últimas veces no salió ${habito.nombre}.`;
   return `${inicio} Hoy basta con: ${habito.minima}.`;
 }
 
@@ -116,12 +118,15 @@ export function textoAviso({ habito, dias }) {
  */
 export function proximosAvisos(habitos, indice, hoy) {
   const lista = [];
+  const ultimo = new Map(); // Último día cumplido de cada hábito.
+  for (const r of indice.values()) if (cumplido(r) && !(ultimo.get(r.habito) > r.fecha)) ultimo.set(r.habito, r.fecha);
   for (const h of habitos) {
     for (let i = 0; i <= 21; i++) {
       const fecha = sumar(hoy, i);
       const a = aviso(h, indice, fecha);
       if (a) {
-        lista.push({ habito: h.id, fecha, texto: textoAviso(a) });
+        // `ausencia` identifica el abandono, no el día: así se avisa una vez y no a diario.
+        lista.push({ habito: h.id, fecha, ausencia: ultimo.get(h.id) ?? h.creado, texto: textoAviso(a) });
         break;
       }
     }
@@ -163,7 +168,8 @@ export function promedioPorDia(registros, hoy, semanas = 8) {
   const fin = lunesDe(hoy); // La semana en curso no entra: está incompleta.
   const primera = registros.reduce((m, r) => (r.fecha < m ? r.fecha : m), hoy);
   let inicio = sumar(fin, -7 * semanas);
-  if (primera > inicio) inicio = lunesDe(primera);
+  // Si se empezó a mitad de semana, esa no cuenta: sus primeros días no son faltas.
+  if (primera > inicio) inicio = primera === lunesDe(primera) ? primera : sumar(lunesDe(primera), 7);
   const total = Math.round(diferencia(inicio, fin) / 7);
   if (total < 2) return null;
   const cuenta = Array(7).fill(0);
@@ -171,6 +177,35 @@ export function promedioPorDia(registros, hoy, semanas = 8) {
     if (cumplido(r) && r.fecha >= inicio && r.fecha < fin) cuenta[diaSemana(r.fecha)]++;
   }
   return { semanas: total, promedios: cuenta.map((n) => n / total) };
+}
+
+/**
+ * El día de la semana que de verdad se destaca, o null. Con turnos que cambian casi
+ * nunca lo hay, y una diferencia pequeña es azar: se exigen cuatro semanas y tres
+ * desviaciones. Solo cuentan los hábitos que caben cualquier día.
+ */
+export function diaFirme(habitos, registros, hoy) {
+  const diarios = new Set(habitos.filter((h) => existe(h, hoy) && (diasEn(h, hoy)?.length ?? 7) === 7).map((h) => h.id));
+  const p = promedioPorDia(registros.filter((r) => diarios.has(r.habito)), hoy);
+  if (!p || p.semanas < 4) return null;
+  const media = p.promedios.reduce((s, x) => s + x, 0) / 7;
+  const parte = media / diarios.size;
+  const max = Math.max(...p.promedios);
+  const margen = Math.max(0.2, 3 * Math.sqrt((diarios.size * parte * (1 - parte)) / p.semanas));
+  return max - media >= margen ? { ...p, dia: p.promedios.indexOf(max) } : null;
+}
+
+/**
+ * Cierra una ausencia sin faltas: pausa cada hábito activo desde el día siguiente a
+ * su última hoja hasta hoy. Devuelve solo los que cambian.
+ */
+export function estuveFuera(habitos, indice, hoy) {
+  return habitos.filter((h) => existe(h, hoy)).map((h) => {
+    let f = sumar(hoy, -1);
+    while (f >= h.creado && !cumplido(indice.get(clave(h.id, f)))) f = sumar(f, -1);
+    const desde = f < h.creado ? h.creado : sumar(f, 1);
+    return desde < hoy ? { ...h, pausas: [...h.pausas, { desde, hasta: hoy }] } : null;
+  }).filter(Boolean);
 }
 
 /** Días previstos y cumplidos de un hábito entre dos fechas (ambas incluidas). */
@@ -307,6 +342,7 @@ export function leerCopia(json) {
       pausas: (Array.isArray(h.pausas) ? h.pausas : [])
         .filter((p) => esFecha(p?.desde))
         .map((p) => ({ desde: p.desde, hasta: esFecha(p.hasta) ? p.hasta : null })),
+      editado: numero(h.editado),
     };
   });
   const ids = new Set(habitos.map((h) => h.id));

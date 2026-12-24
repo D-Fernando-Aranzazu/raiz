@@ -21,6 +21,10 @@ export async function cargar() {
 /** Si la app está abierta en dos pestañas, la otra se entera. */
 export const alCambiarEnOtraPestana = (f) => canal?.addEventListener('message', f);
 
+/** Mientras se escribe, avisa a la otra ventana cuando haya una pausa. */
+let pausa;
+const difundirLuego = () => { clearTimeout(pausa); pausa = setTimeout(() => canal?.postMessage('cambio'), 400); };
+
 async function despuesDeCambiar() {
   // El service worker lee esta lista para avisar con la app cerrada.
   await ajustar('avisos', D.proximosAvisos(datos.habitos, datos.indice, hoy()), false);
@@ -33,7 +37,8 @@ export async function ajustar(clave, valor, difundir = true) {
   if (difundir) canal?.postMessage('cambio');
 }
 
-export async function guardarHabito(h) {
+export async function guardarHabito(cambiado) {
+  const h = { ...cambiado, editado: Date.now() }; // Al combinar copias gana el plan más reciente.
   const i = datos.habitos.findIndex((x) => x.id === h.id);
   const antes = datos.habitos[i];
   // Los días de la versión 1 no guardaban qué se hizo. Si el plan cambia, se les
@@ -47,6 +52,20 @@ export async function guardarHabito(h) {
   await despuesDeCambiar();
 }
 
+/** Cambia la hora en que termina el día, sin dejar en el futuro un hábito creado hace un rato. */
+export async function cambiarCorte(horas) {
+  await ajustar('corte', horas);
+  const dia = hoy();
+  for (const h of datos.habitos.filter((x) => x.creado > dia)) {
+    for (const r of datos.registros.filter((x) => x.habito === h.id && x.fecha > dia)) {
+      const clave = D.clave(h.id, dia);
+      if (!datos.indice.has(clave)) await poner(clave, { ...r, clave, fecha: dia });
+      await poner(r.clave, null);
+    }
+    await guardarHabito({ ...h, creado: dia, horarios: h.horarios.map((x) => (x.desde > dia ? { ...x, desde: dia } : x)) });
+  }
+}
+
 export const tieneRegistros = (id) => datos.registros.some((r) => r.habito === id);
 
 /** Solo se elimina un hábito sin historia (creado por error). Con historia, se pausa. */
@@ -57,17 +76,10 @@ export async function eliminarHabito(id) {
   await despuesDeCambiar();
 }
 
-/** Marca un día. Con estado null borra la marca. Devuelve el id del ave que acaba de llegar, si la hay. */
-export async function marcar(habito, fecha, estado) {
-  const clave = D.clave(habito, fecha);
-  const antes = llegadas(datos);
-  const plan = datos.habitos.find((h) => h.id === habito);
-  const previo = datos.indice.get(clave);
-  datos.registros = datos.registros.filter((r) => r.clave !== clave);
-  if (estado) {
-    const r = { clave, habito, fecha, estado, nota: previo?.nota ?? '', editado: Date.now() };
-    // Guarda qué se hizo: si el plan cambia después, el pasado no se reescribe.
-    r.hecho = estado === 'no' ? '' : estado === 'completo' ? plan.completa : plan.minima;
+/** Pone un registro tal cual, o lo quita si es null. Sirve también para deshacer. */
+export async function poner(clave, r) {
+  datos.registros = datos.registros.filter((x) => x.clave !== clave);
+  if (r) {
     datos.registros.push(r);
     datos.indice.set(clave, r);
     await db.guardar('registros', r);
@@ -76,8 +88,23 @@ export async function marcar(habito, fecha, estado) {
     await db.borrar('registros', clave);
   }
   await despuesDeCambiar();
-  Object.assign(recien, { nueva: estado ? clave : null, llegando: [...llegadas(datos).keys()].find((id) => !antes.has(id)) ?? null });
-  return recien.llegando;
+}
+
+/** Marca un día. Con estado null borra la marca. Devuelve { llego, previo }: el ave recién llegada y lo que había. */
+export async function marcar(habito, fecha, estado) {
+  const clave = D.clave(habito, fecha);
+  const antes = arribos();
+  const plan = datos.habitos.find((h) => h.id === habito);
+  // Se lee de la base: otra ventana pudo escribir la nota.
+  const previo = await db.leer('registros', clave) ?? null;
+  // `hecho` guarda qué se hizo: si el plan cambia después, el pasado no se reescribe.
+  await poner(clave, estado && {
+    clave, habito, fecha, estado, nota: previo?.nota ?? '', editado: Date.now(),
+    hecho: estado === 'no' ? '' : estado === 'completo' ? plan.completa : plan.minima,
+  });
+  const llego = [...arribos().keys()].find((id) => !antes.has(id)) ?? null;
+  Object.assign(recien, { nueva: estado ? clave : null, llegando: llego });
+  return { llego, previo };
 }
 
 /** La línea del día. Vacía, se borra. */
@@ -90,19 +117,32 @@ export async function escribirLinea(fecha, texto) {
   } else {
     await db.borrar('lineas', fecha);
   }
+  difundirLuego();
 }
 
+/** Quién ha llegado y cuándo. A quien ya conociste en el cuaderno no se le retira la visita. */
+export function arribos() {
+  const mapa = llegadas(datos);
+  for (const [id, fecha] of Object.entries(datos.meta.arribos ?? {})) if (!mapa.has(id)) mapa.set(id, fecha);
+  return mapa;
+}
 /** Aves que llegaron y aún no se han visto en el cuaderno. */
 export const porConocer = () => {
   const vistos = datos.meta.visitantesVistos ?? [];
-  return [...llegadas(datos).keys()].filter((id) => !vistos.includes(id));
+  return [...arribos().keys()].filter((id) => !vistos.includes(id));
 };
+export async function conocer() {
+  const mapa = arribos();
+  await ajustar('visitantesVistos', [...mapa.keys()], false);
+  await ajustar('arribos', Object.fromEntries(mapa), false);
+}
 
 export async function anotar(clave, nota) {
   const r = datos.indice.get(clave);
   if (!r) return;
   Object.assign(r, { nota, editado: Date.now() });
   await db.guardar('registros', r);
+  difundirLuego();
 }
 
 export async function guardarRevision(r) {

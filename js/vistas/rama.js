@@ -10,7 +10,7 @@ import { contarTocado } from './hoy.js';
 const SEMANAS = 26;
 const DICHO = { completo: 'completo', minimo: 'mínimo', no: 'no hoy' };
 
-export function vistaRama({ id }) {
+export function vistaRama({ id, origen }) {
   const hoy = diaActual();
   const x = datos.habitos.find((y) => y.id === id);
   if (!x) return { nodo: h('div', { class: 'pantalla texto' }, h('h1', {}, 'Esa rama ya no existe'), h('a', { class: 'boton', href: '#hoy' }, 'Ir a Hoy')) };
@@ -26,7 +26,7 @@ export function vistaRama({ id }) {
   const escena = crearEscena({ alTocar: (cosa) => { const t = contarTocado(cosa, hoy); if (t) pie.replaceChildren(...t.filter(Boolean)); } });
   escena.mostrar(datos, hoy, { resaltar: x.id, sinVisitas: true });
   escena.nodo.classList.add('corta');
-  escena.nodo.prepend(h('header', { class: 'cabecera' }, h('a', { class: 'redondo', href: '#hoy', 'aria-label': 'Volver a Hoy' }, icono('atras')), h('h1', {}, x.nombre)));
+  escena.nodo.prepend(h('header', { class: 'cabecera' }, h('a', { class: 'redondo volver', href: origen, 'aria-label': 'Volver' }, icono('atras')), h('h1', {}, x.nombre)));
   escena.nodo.append(pie);
 
   const desde = `${fechaCorta(x.creado)}${x.creado.slice(0, 4) === hoy.slice(0, 4) ? '' : ` de ${x.creado.slice(0, 4)}`}`;
@@ -39,7 +39,7 @@ export function vistaRama({ id }) {
       h('div', { class: 'pantalla texto' },
         total ? h('p', { class: 'total' }, h('span', {}, 'Al menos'), ` ${total}`, h('span', {}, ` desde el ${desde}.`))
           : h('p', { class: 'nota' }, hojas.length ? `Desde el ${desde}.` : 'Esta rama espera su primera hoja.'),
-        vueltas > 0 && h('p', {}, vueltas === 1 ? 'Una vez la dejaste sola y volviste.' : `La dejaste sola y volviste ${vueltas} veces.`),
+        vueltas > 0 && h('p', {}, vueltas === 1 ? 'Has vuelto una vez después de una pausa larga.' : `Has vuelto ${vueltas} veces después de una pausa larga.`),
         h('p', { class: 'propio plan' }, D.frasePlan(x)),
         x.porque ? h('p', { class: 'porque' }, 'Lo haces por esto: ', h('q', { class: 'propio' }, x.porque)) : null,
         h('div', { class: 'acciones' },

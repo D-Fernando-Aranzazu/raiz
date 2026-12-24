@@ -6,6 +6,7 @@ import { SEMANA, inicialDia, nombreDia } from '../fechas.js';
 import { IDEAS } from '../ideas.js';
 import { avisar, h, icono } from '../ui.js';
 import { cuidarDatos } from '../sistema.js';
+import { listaIdeas } from './hoy.js';
 
 const VACIO = { nombre: '', si: '', entonces: '', minima: '', completa: '', porque: '', dias: null, umbral: 2 };
 
@@ -35,7 +36,7 @@ export function vistaHabito({ id, parametros, ir }) {
   const zonaPlazo = h('p', { class: 'plazo' }, h('label', { for: 'c-umbral' }, 'Avísame si pasan '), plazo, ' sin hacerlo.');
   const botonesDias = SEMANA.map((n) => h('button', {
     type: 'button', class: 'dia', 'aria-label': nombreDia(n),
-    onclick: () => { dias = dias?.includes(n) ? dias.filter((d) => d !== n) : [...(dias ?? []), n]; pintarDias(); },
+    onclick: () => { dias = dias?.includes(n) ? dias.filter((d) => d !== n) : [...(dias ?? []), n]; pintarDias(); document.getElementById('e-dias').textContent = ''; },
   }, inicialDia(n)));
   const zonaDias = h('div', { class: 'dias', role: 'group', 'aria-label': 'Días' }, botonesDias);
   const modo = (valor, texto, alElegir) => h('label', { class: 'radio' },
@@ -67,6 +68,14 @@ export function vistaHabito({ id, parametros, ir }) {
       h('a', { class: 'boton', href: actual ? volver : '#hoy' }, 'Cancelar')),
     actual && otrasAcciones());
   pintarDias();
+  // El error se va en cuanto se corrige, sin esperar a guardar otra vez.
+  formulario.addEventListener('input', (e) => {
+    const zona = document.getElementById(`e-${e.target.name}`);
+    if (!zona?.textContent) return;
+    zona.textContent = '';
+    e.target.removeAttribute('aria-invalid');
+  });
+  const ideas = !actual && !parametros.has('idea') && datos.habitos.length > 0 && listaIdeas();
 
   function otrasAcciones() {
     const enPausa = D.enPausa(actual, hoy);
@@ -106,8 +115,9 @@ export function vistaHabito({ id, parametros, ir }) {
 
   return {
     nodo: h('div', { class: 'pantalla texto' },
-      h('header', { class: 'barra' }, h('a', { class: 'redondo', href: volver, 'aria-label': 'Volver' }, icono('atras')),
+      h('header', { class: 'barra' }, h('a', { class: 'redondo volver', href: volver, 'aria-label': 'Volver' }, icono('atras')),
         h('h1', {}, actual ? actual.nombre : 'Nuevo hábito')),
+      ideas && h('details', { class: 'plegado' }, h('summary', {}, 'Partir de una idea'), ideas),
       formulario),
   };
 }
