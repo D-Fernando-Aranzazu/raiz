@@ -7,7 +7,7 @@ import { avisar, h, icono, llenar, preguntar, unaVez } from '../ui.js';
 import { cajaCarpeta } from './carpeta.js';
 
 /** La misma de sw.js y package.json; una prueba lo vigila. */
-export const VERSION = '2.2.1';
+export const VERSION = '2.2.2';
 
 export const aplicarTema = () => globalThis.ponerTema(datos.meta.tema ?? 'oscuro');
 const cuantos = (d) => `${d.habitos.length} ${d.habitos.length === 1 ? 'hábito' : 'hábitos'} y ${d.registros.length} ${d.registros.length === 1 ? 'día marcado' : 'días marcados'}`;

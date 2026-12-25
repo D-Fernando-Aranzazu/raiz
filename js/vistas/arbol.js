@@ -43,6 +43,25 @@ export function vistaArbol({ parametros }) {
     modelo = escena.mostrar(fuente, fecha, { resaltar });
     barra.setAttribute('aria-valuetext', fechaLarga(fecha, { anio: true }));
     llenar(pie, textoFecha());
+    pintarRamas();
+  }
+  /** La lista dice lo mismo que el dibujo: cómo iba cada rama en la fecha que se mira. */
+  function pintarRamas() {
+    const actual = new Map(modelo.ramas.map((r) => [r.id, r]));
+    // Si la rama elegida aún no existía, se suelta: si no, quedaría apagado el árbol entero.
+    if (resaltar && !actual.has(resaltar)) elegir(null);
+    for (const [id, b] of botones) {
+      const r = actual.get(id);
+      b.querySelector('small').textContent = r ? comoVa(r) : 'aún no existía';
+      b.disabled = !r;
+    }
+  }
+  function elegir(id) {
+    resaltar = id;
+    for (const [otra, b] of botones) b.setAttribute('aria-pressed', String(otra === id));
+    escena.opciones({ resaltar });
+    verRama.remove();
+    if (id && !ejemplo) { verRama.href = `#rama/${encodeURIComponent(id)}`; botones.get(id).after(verRama); }
   }
   function pintarBoton() {
     llenar(boton, icono(cuadro ? 'parar' : 'reproducir'));
@@ -71,21 +90,12 @@ export function vistaArbol({ parametros }) {
   pintarBoton();
   agregar(pie, textoFecha());
 
-  const actual = new Map(modelo.ramas.map((r) => [r.id, r]));
   const verRama = h('a', { class: 'ver-rama' }, 'Ver esta rama');
-  const ramas = fuente.habitos.filter((x) => actual.has(x.id)).map((x) => {
-    const r = actual.get(x.id);
-    const b = h('button', {
-      type: 'button', class: 'rama', 'aria-pressed': 'false', onclick: () => {
-        resaltar = resaltar === x.id ? null : x.id;
-        ramas.forEach((o) => o.setAttribute('aria-pressed', String(o === b && resaltar !== null)));
-        escena.opciones({ resaltar });
-        verRama.remove();
-        if (resaltar && !ejemplo) { verRama.href = `#rama/${encodeURIComponent(x.id)}`; b.after(verRama); }
-      },
-    }, h('span', {}, x.nombre), h('small', {}, comoVa(r)));
-    return b;
-  });
+  const botones = new Map(fuente.habitos.filter((x) => modelo.ramas.some((r) => r.id === x.id)).map((x) => [x.id, h('button', {
+    type: 'button', class: 'rama', 'aria-pressed': 'false', onclick: () => elegir(resaltar === x.id ? null : x.id),
+  }, h('span', {}, x.nombre), h('small'))]));
+  pintarRamas();
+  const ramas = [...botones.values()];
 
   escena.nodo.classList.add('grande');
   escena.nodo.prepend(h('header', { class: 'cabecera' }, h('h1', {}, ejemplo ? 'Árbol de ejemplo' : 'Tu árbol')));

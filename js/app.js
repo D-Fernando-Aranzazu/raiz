@@ -49,6 +49,7 @@ function pintar({ conservar = false } = {}) {
   const abiertos = conservar ? [...vista.querySelectorAll('details[open][id]')].map((d) => d.id) : [];
 
   if (!conservar) {
+    vista.classList.remove('arbol-suelto');
     if (pasos[puesto]) pasos[puesto].altura = altura;
     const conocido = history.state?.n;
     if (conocido === undefined) {
@@ -95,6 +96,20 @@ vista.addEventListener('click', (e) => {
   e.preventDefault();
   history.back();
 });
+
+// Al escribir, el árbol deja de estar fijo. Si volviera al soltar el campo, caería sobre lo que se va a
+// tocar y el toque se perdería: espera a que la página esté arriba, donde fijarlo no tapa nada.
+function fijarArbol() {
+  if (!vista.classList.contains('arbol-suelto') || document.activeElement?.tagName === 'TEXTAREA') return;
+  vista.classList.remove('arbol-suelto');
+  const escena = vista.querySelector('.con-escena .escena');
+  if (escena && scrollY > -parseFloat(getComputedStyle(escena).top)) vista.classList.add('arbol-suelto');
+}
+vista.addEventListener('focusin', (e) => {
+  if (e.target.tagName === 'TEXTAREA' && e.target.closest('.con-escena')) vista.classList.add('arbol-suelto');
+});
+vista.addEventListener('focusout', () => setTimeout(fijarArbol));
+addEventListener('scroll', fijarArbol, { passive: true });
 
 function prepararSinInternet() {
   if (!('serviceWorker' in navigator)) return;

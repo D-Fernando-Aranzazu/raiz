@@ -238,6 +238,7 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
 .rama { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; text-align: left; padding: 11px 10px; margin: 0 -10px; border-radius: 10px; }
 .rama small { color: var(--suave); font-size: .9rem; text-align: right; }
 .rama[aria-pressed="true"] { background: var(--alto); }
+.rama:disabled { opacity: .55; cursor: default; }
 .leyenda-arbol { display: grid; gap: 8px; color: var(--suave); font-size: .95rem; padding-bottom: 8px; }
 
 /* ---------- Patrones ---------- */
@@ -327,6 +328,10 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
 
 /* Con el teclado abierto, el árbol y el menú ceden el espacio a lo que se escribe. */
 .con-escena:has(textarea:focus) .escena { position: relative; }
+/* Y no vuelve encima hasta que se sube del todo (ver app.js). En el computador el árbol va al lado. */
+@media (max-width: 899px) {
+  .arbol-suelto .con-escena .escena { position: relative; top: 0; }
+}
 @media (max-height: 560px) {
   body:has(textarea:focus, input:not([type="range"], [type="radio"]):focus) #menu { display: none; }
 }
@@ -396,7 +401,8 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
 .empezar { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 2px 0 12px; color: var(--suave); text-decoration: none; font-size: .9rem; }
 .empezar .icono { width: 16px; height: 16px; }
 .porque { color: var(--suave); font-size: .95rem; }
-.linea-dia { padding: 4px 0 12px; border-bottom: 1px solid var(--linea); }
+/* El espacio deja sitio al borde del campo, que sobresale 4 px al escribir. */
+.linea-dia { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 4px 0 12px; border-bottom: 1px solid var(--linea); }
 .linea-dia label { font-weight: 600; font-size: 1.125rem; }
 .linea-dia .campo-nota { font-size: 1.1rem; line-height: 1.5; }
 .opcional { color: var(--suave); font-weight: 400; }

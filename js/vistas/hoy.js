@@ -138,7 +138,13 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
       tocarNota(habito.ranura, nuevo);
     }
     if (llego) presentar(llego, ir);
+    // Al marcar se van o vuelven la frase del plan y los avisos. La opción tocada no se mueve de su sitio:
+    // si subiera, quedaría debajo del árbol.
+    const arriba = () => document.getElementById(`${estado}-${habito.id}`)?.getBoundingClientRect().top;
+    const antes = arriba();
     repintar();
+    const despues = arriba();
+    if (antes !== undefined && despues !== undefined) scrollBy(0, despues - antes);
   };
 
   const pintarFila = (x) => fila(x, fecha, esHoy, marcarYPintar, regreso ? null : avisos.get(x.id));

@@ -1,6 +1,6 @@
 // Prueba de punta a punta en Chrome real, sin dependencias: `npm run test:navegador`.
 // Usa un perfil temporal: no toca tus datos ni tu Chrome. Con --capturas guarda imágenes.
-// Son ocho partes independientes que corren a la vez, cada una con su Chrome.
+// Son nueve partes independientes que corren a la vez, cada una con su Chrome.
 // Para correr una sola: node pruebas/navegador.mjs --parte=copias
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,7 +19,7 @@ if (!PARTE) {
     p.on('exit', (codigo) => { console.log(`[${parte}]\n${salida}`); ok(codigo); });
   });
   // Cuatro a la vez, las largas primero: más navegadores juntos falsean los tiempos.
-  const cola = ['pantallas', 'carpeta', 'regresos', 'flujo', 'detalles', 'copias', 'novedades', 'anio'];
+  const cola = ['pantallas', 'carpeta', 'regresos', 'flujo', 'detalles', 'copias', 'novedades', 'anio', 'toques'];
   const codigos = [];
   await Promise.all(Array.from({ length: 4 }, async () => { while (cola.length) codigos.push(await lanzar(cola.shift())); }));
   process.exit(codigos.some(Boolean) ? 1 : 0);
@@ -153,7 +153,7 @@ const paso = async (nombre, f) => {
 
 try {
   await pantalla(390, 844);
-  await { flujo, copias, carpeta, pantallas, anio, novedades, regresos, detalles }[PARTE]();
+  await { flujo, copias, carpeta, pantallas, anio, novedades, regresos, detalles, toques }[PARTE]();
   await paso('ninguna pantalla mostró «false», «null», «undefined» ni «NaN»', async () => assert.deepEqual([...roturas], []));
   await paso('sin errores en la consola', async () => assert.deepEqual(errores, []));
 } finally {
@@ -1007,6 +1007,184 @@ async function carpeta() {
     await js(`respuesta = 'granted'`);
     await clic('#copiar-carpeta');
     await hastaCopia((c) => c.lineas[0].texto === 'En modo avión', 'sin red', 'nuevas');
+  });
+}
+
+/** Con el dedo y el teclado de verdad: `.click()` no nota si algo tapa o mueve lo que se toca. */
+async function toques() {
+  await cdp('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const caja = (selector) => js(`const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, arriba: r.top, abajo: r.bottom };`);
+  /** Lo que está encima en el centro del elemento es él mismo: nada lo tapa. */
+  const seVe = (selector) => js(`const e = document.querySelector('${selector}'), r = e.getBoundingClientRect();
+    return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));`);
+  const tocar = async (selector) => {
+    assert.ok(await seVe(selector), `antes de tocarlo, ${selector} ya estaba tapado: ${JSON.stringify(await js(`const e = document.querySelector('${selector}'), r = e.getBoundingClientRect(); return [r.top, r.bottom, scrollY, innerHeight, document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.outerHTML.slice(0, 80)]`))}`);
+    const { x, y } = await caja(selector);
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await espera(250);
+  };
+  const teclear = async (frase) => { await cdp('Input.insertText', { text: frase }); await espera(100); };
+  const tecla = async (key, code) => {
+    for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
+    await espera(60);
+  };
+  /** Deja el elemento a `y` píxeles del borde de arriba, justo donde se pone el árbol fijo. */
+  const subirHasta = async (selector, y) => { await js(`scrollBy(0, document.querySelector('${selector}').getBoundingClientRect().top - ${y})`); await espera(100); };
+  const nombres = ['a', 'b', 'c', 'd'];
+  const sembrar = async () => {
+    await fijarFecha('2026-03-20T12:00:00');
+    await abrir();
+    await js(`const D = await import('./js/dominio.js'); const { IDEAS } = await import('./js/ideas.js'); const e = await import('./js/estado.js');
+      const habito = (id, ranura, creado) => ({ ...D.crearHabito(IDEAS.leer, { id, hoy: creado, ranura }), nombre: 'Rama ' + id, umbral: 7 });
+      const reg = (h, fecha) => ({ clave: D.clave(h, fecha), habito: h, fecha, estado: 'completo', nota: '', editado: 1 });
+      await e.reemplazar({ habitos: [habito('a', 0, '2026-03-01'), habito('b', 1, '2026-03-05'), habito('c', 2, '2026-03-15'), habito('d', 3, '2026-03-15')],
+        registros: [...['02', '03', '10', '18'].map((d) => reg('a', '2026-03-' + d)), reg('b', '2026-03-06'), reg('b', '2026-03-12'), reg('c', '2026-03-16')],
+        revisiones: [], lineas: [] });
+      await e.ajustar('posponerRespaldo', '2027-01-01');`);
+    await abrir('#hoy');
+    await espera(200); // Que termine de acomodarse antes de desplazarla.
+  };
+
+  /** Escribe en `campo`, sube hasta que `opcion` quede donde se fija el árbol y la toca. */
+  const escribirYTocar = async (alto, campo, opcion) => {
+    await pantalla(390, 844);
+    await sembrar();
+    if (campo.startsWith('#nota-')) await tocar('#completo-a');
+    await subirHasta(campo, 500);
+    await tocar(campo);
+    await pantalla(390, alto); // Con el teclado abierto, la pantalla es más baja.
+    await teclear('una nota');
+    await subirHasta(opcion, 20);
+    const antes = (await caja(opcion)).arriba;
+    // Sin esto la prueba no probaría nada: la opción tiene que estar donde se fija el árbol.
+    assert.ok(antes < 150, `no se pudo subir ${opcion} hasta la zona del árbol: quedó en ${antes}`);
+    await tocar(opcion);
+    assert.equal(await js(`return document.querySelector('${opcion}').getAttribute('aria-pressed')`), 'true', `el toque en ${opcion} no quedó marcado`);
+    assert.ok(await seVe(opcion), `algo tapa ${opcion} después de tocarla`);
+    assert.ok(Math.abs((await caja(opcion)).arriba - antes) <= 1, `${opcion} se movió al tocarla`);
+    assert.equal(await js(`return document.querySelector('${campo}').value`), 'una nota');
+    await pantalla(390, 844); // Se cierra el teclado.
+    await espera(150);
+    assert.ok(await seVe(opcion), `al cerrarse el teclado, algo tapa ${opcion}`);
+  };
+
+  for (const [alto, como] of [[844, 'sin teclado en pantalla'], [500, 'con el teclado abierto']]) {
+    await paso(`después de escribir en una nota, el árbol no tapa la opción tocada (${como})`, async () => {
+      await escribirYTocar(alto, '#nota-a', '#minimo-a');
+      await foto(`60-nota-${alto}`);
+    });
+    await paso(`después de escribir la línea del día, el árbol no tapa la opción tocada (${como})`, () => escribirYTocar(alto, '#linea', '#minimo-b'));
+  }
+
+  await paso('al marcar una rama pendiente justo bajo el árbol, la opción no se mete debajo', async () => {
+    await pantalla(390, 844);
+    await sembrar();
+    // Al marcar se van la frase del plan y el aviso: sin compensarlo, los botones suben bajo el árbol.
+    await subirHasta('#minimo-b', 310);
+    const antes = (await caja('#minimo-b')).arriba;
+    await tocar('#minimo-b');
+    assert.ok(await seVe('#minimo-b'), 'el árbol tapa la opción que se acaba de tocar');
+    assert.ok(Math.abs((await caja('#minimo-b')).arriba - antes) <= 1, 'la opción se movió bajo el dedo');
+    await espera(500); // Más seguido contaría como toque doble.
+    await tocar('#minimo-b'); // Y al quitar la marca, igual.
+    assert.equal(await js(`return document.querySelector('#minimo-b').getAttribute('aria-pressed')`), 'false');
+    assert.ok(Math.abs((await caja('#minimo-b')).arriba - antes) <= 1, 'al desmarcar, la opción se movió');
+  });
+
+  await paso('al salir del campo, lo escrito no queda debajo del árbol', async () => {
+    await pantalla(390, 844);
+    await sembrar();
+    await tocar('#completo-a');
+    await subirHasta('#nota-a', 500);
+    await tocar('#nota-a');
+    await pantalla(390, 500);
+    await teclear('una nota');
+    await subirHasta('#nota-a', 40);
+    assert.ok((await caja('#nota-a')).arriba < 150, 'el campo quedó donde se fija el árbol');
+    await js(`document.activeElement.blur()`); // La tecla «listo» del teclado.
+    await espera(150);
+    assert.ok(await seVe('#nota-a'));
+    await pantalla(390, 844);
+  });
+
+  await paso('al volver arriba, el árbol se queda fijo otra vez como siempre', async () => {
+    const fijo = () => js(`const r = document.querySelector('.escena').getBoundingClientRect(); return r.bottom > 150`);
+    await js(`scrollTo(0, 0)`);
+    await espera(150);
+    await subirHasta('#minimo-c', 20);
+    assert.ok(await fijo(), 'el árbol ya no acompaña al bajar');
+    await abrir('#hoy');
+    await subirHasta('#minimo-c', 20);
+    assert.ok(await fijo(), 'sin escribir, el árbol se fija');
+  });
+
+  await paso('el campo de «Una línea de hoy» no toca su título, ni al escribir', async () => {
+    for (const [ancho, hash] of [[390, '#hoy'], [320, '#hoy'], [390, '#hoy?dia=2026-03-19'], [1200, '#hoy']]) {
+      await pantalla(ancho, 844, ancho < 900);
+      await sembrar();
+      await ver(hash);
+      await subirHasta('#linea', 500);
+      await tocar('#linea');
+      const aire = await js(`const c = document.querySelector('#linea'), s = getComputedStyle(c);
+        const marco = s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+        return { marco, libre: c.getBoundingClientRect().top - marco - document.querySelector('.linea-dia label').getBoundingClientRect().bottom };`);
+      assert.ok(aire.marco > 0, 'el campo enfocado muestra su borde');
+      assert.ok(aire.libre >= 3, `en ${hash} a ${ancho} px el borde queda a ${aire.libre} px del título`);
+      await foto(`61-linea-${ancho}`);
+    }
+    await pantalla(390, 844);
+  });
+
+  const lista = () => js(`return [...document.querySelectorAll('.ramas .rama')].map((b) => b.querySelector('span').textContent + ': ' + b.querySelector('small').textContent.split(',')[0])`);
+  const HOY = ['Rama a: 4 hojas', 'Rama b: 2 hojas', 'Rama c: 1 hoja', 'Rama d: aún sin hojas'];
+  // La barra cuenta días desde la primera rama (1 de marzo): 9 es el 10 de marzo.
+  const DIEZ = ['Rama a: 3 hojas', 'Rama b: 1 hoja', 'Rama c: aún no existía', 'Rama d: aún no existía'];
+  const PRIMERO = ['Rama a: aún sin hojas', 'Rama b: aún no existía', 'Rama c: aún no existía', 'Rama d: aún no existía'];
+  const irAlDia = async (dia) => {
+    await js(`document.querySelector('#tiempo').focus()`);
+    await tecla('Home', 36);
+    for (let i = 0; i < dia; i++) await tecla('ArrowRight', 39);
+  };
+
+  await paso('en Árbol, la lista de ramas cuenta lo que había en la fecha de la barra', async () => {
+    await sembrar();
+    await ver('#arbol');
+    assert.deepEqual(await lista(), HOY);
+    await irAlDia(9);
+    assert.match(await texto('.pie-escena'), /: 4 hojas$/);
+    assert.deepEqual(await lista(), DIEZ);
+    // Lo mismo que describe el dibujo: hojas y estado de cada rama.
+    const dibujo = await js(`return document.querySelector('.arbol').getAttribute('aria-label')`);
+    for (const fila of await js(`return [...document.querySelectorAll('.rama:not(:disabled)')].map((b) => b.querySelector('span').textContent + ': ' + b.querySelector('small').textContent)`)) assert.ok(dibujo.includes(fila), `${fila} no está en: ${dibujo}`);
+    await foto('62-arbol-pasado');
+    await irAlDia(0);
+    assert.deepEqual(await lista(), PRIMERO);
+    await tecla('End', 35);
+    assert.deepEqual(await lista(), HOY);
+    // Arrastrando con el dedo hasta el principio.
+    await js(`document.querySelector('#tiempo').scrollIntoView({ block: 'center' })`);
+    const r = await js(`const r = document.querySelector('#tiempo').getBoundingClientRect(); return { izq: r.left, der: r.right, y: r.y + r.height / 2 };`);
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.der - 8, y: r.y }] });
+    for (let i = 1; i <= 10; i++) await cdp('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: r.der - 8 - (r.der - r.izq) * i / 10, y: r.y }] });
+    await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await espera(150);
+    assert.deepEqual(await lista(), PRIMERO);
+  });
+
+  await paso('al ver cómo creció, la lista termina con los números de hoy', async () => {
+    await clic('#crecer');
+    await espera(250);
+    assert.notDeepEqual(await lista(), HOY);
+    await hasta(`document.querySelector('#crecer').getAttribute('aria-label') === 'Ver cómo creció'`);
+    assert.deepEqual(await lista(), HOY);
+  });
+
+  await paso('una rama elegida que aún no existía en esa fecha no apaga el árbol entero', async () => {
+    await clic('.rama:nth-of-type(2)');
+    assert.equal(await js(`return document.querySelectorAll('.rama[aria-pressed=true]').length`), 1);
+    await irAlDia(0);
+    assert.equal(await js(`return document.querySelectorAll('.rama[aria-pressed=true], .arbol .apagada, .ver-rama').length`), 0);
   });
 }
 
