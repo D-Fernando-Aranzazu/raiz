@@ -460,6 +460,9 @@ input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--v
 h1:focus, .zona-momento h2:focus { outline: none; }
 .lista, .habito, .bienvenida { grid-template-columns: minmax(0, 1fr); }
 .zona { display: grid; justify-items: start; gap: 12px; }
+.zona:empty { display: none; }
+.lista .zona { justify-items: stretch; }
+.entero { white-space: nowrap; }
 .pantalla.texto section > .boton { justify-self: start; }
 .boton { max-width: 100%; }
 

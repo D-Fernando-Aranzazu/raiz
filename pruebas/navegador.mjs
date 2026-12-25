@@ -1,6 +1,6 @@
 // Prueba de punta a punta en Chrome real, sin dependencias: `npm run test:navegador`.
 // Usa un perfil temporal: no toca tus datos ni tu Chrome. Con --capturas guarda imágenes.
-// Son seis partes independientes que corren a la vez, cada una con su Chrome.
+// Son siete partes independientes que corren a la vez, cada una con su Chrome.
 // Para correr una sola: node pruebas/navegador.mjs --parte=copias
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,7 +19,7 @@ if (!PARTE) {
     p.on('exit', (codigo) => { console.log(`[${parte}]\n${salida}`); ok(codigo); });
   });
   // Cuatro a la vez, las largas primero: más navegadores juntos falsean los tiempos.
-  const cola = ['pantallas', 'regresos', 'flujo', 'copias', 'novedades', 'anio'];
+  const cola = ['pantallas', 'carpeta', 'regresos', 'flujo', 'copias', 'novedades', 'anio'];
   const codigos = [];
   await Promise.all(Array.from({ length: 4 }, async () => { while (cola.length) codigos.push(await lanzar(cola.shift())); }));
   process.exit(codigos.some(Boolean) ? 1 : 0);
@@ -133,7 +133,7 @@ const paso = async (nombre, f) => {
 
 try {
   await pantalla(390, 844);
-  await { flujo, copias, pantallas, anio, novedades, regresos }[PARTE]();
+  await { flujo, copias, carpeta, pantallas, anio, novedades, regresos }[PARTE]();
   await paso('sin errores en la consola', async () => assert.deepEqual(errores, []));
 } finally {
   await cerrar();
@@ -679,6 +679,188 @@ async function regresos() {
     await abrir();
     assert.equal(await js(`return document.querySelector('meta[name=theme-color]').content`), '#e9ecea');
     assert.equal(await js(`return localStorage.getItem('raiz-tema')`), 'claro');
+  });
+}
+
+/** La copia en una carpeta. El selector y el permiso son del sistema: se sustituyen, pero se escribe en un directorio real del navegador. */
+async function carpeta() {
+  const dir = (d) => `(await navigator.storage.getDirectory()).getDirectoryHandle('${d}', { create: true })`;
+  const leerDe = (d, a = 'raiz-copia.json') => js(`try { return await (await (await (await ${dir(d)}).getFileHandle('${a}')).getFile()).text(); } catch { return ''; }`);
+  const ponerEn = (d, a, t) => js(`const w = await (await (await ${dir(d)}).getFileHandle('${a}', { create: true })).createWritable(); await w.write(${JSON.stringify(t)}); await w.close();`);
+  const listar = (d) => js(`const s = []; for await (const k of (await ${dir(d)}).keys()) s.push(k); return s.sort();`);
+  const elegira = (d) => js(`window.showDirectoryPicker = async () => ${dir(d)};`);
+  const hastaCopia = async (condicion, que, d = 'copias') => {
+    for (let i = 0; i < 100; i++) { const t = await leerDe(d); if (t && condicion(JSON.parse(t))) return; await espera(50); }
+    throw new Error(`La copia no llegó: ${que}`);
+  };
+  /** Simula que Android olvidó el permiso. `da` es lo que se responde al volver a pedirlo. */
+  let guion;
+  const olvidarPermiso = async (da = 'granted') => {
+    if (guion) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: guion });
+    ({ identifier: guion } = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `if (globalThis.FileSystemHandle) { // about:blank no lo tiene.
+      globalThis.respuesta = '${da}'; let permiso = 'prompt'; FileSystemHandle.prototype.queryPermission = async () => permiso; FileSystemHandle.prototype.requestPermission = async () => (permiso = respuesta); }` }));
+  };
+  const mensaje = (t) => hasta(`document.querySelector('.mensaje')?.innerText.includes(${JSON.stringify(t)})`);
+  const aviso = `document.querySelector('.lista [data-carpeta] .recado')`;
+
+  await fijarFecha('2026-03-04T20:00:00');
+  await abrir();
+  await js(`const D = await import('./js/dominio.js'); const { IDEAS } = await import('./js/ideas.js'); const e = await import('./js/estado.js');
+    const habitos = ['leer', 'entrenar', 'estudiar'].map((k, i) => D.crearHabito(IDEAS[k], { id: k, hoy: '2026-03-02', ranura: i }));
+    await e.reemplazar({ habitos, registros: habitos.map((x) => ({ clave: D.clave(x.id, '2026-03-03'), habito: x.id, fecha: '2026-03-03', estado: 'minimo', nota: '', hecho: x.minima, editado: 1 })), revisiones: [], lineas: [] });`);
+  await abrir('#ajustes');
+
+  await paso('sin carpeta no cambia nada, y cancelar el selector tampoco', async () => {
+    assert.match(await texto('[data-carpeta=ajustes]'), /Syncthing/);
+    await js(`document.querySelector('[data-carpeta]').scrollIntoView({ block: 'center' })`);
+    await foto('50-carpeta-sin-elegir');
+    await js(`window.showDirectoryPicker = async () => { throw new DOMException('cancelado', 'AbortError'); }`);
+    await clic('#elegir-carpeta');
+    await mensaje('No quedó ninguna carpeta');
+    assert.ok(await js(`return Boolean(document.querySelector('#elegir-carpeta')) && !document.querySelector('#soltar-carpeta')`));
+  });
+
+  await paso('al elegirla queda un archivo que se entiende, y lo ajeno no se toca', async () => {
+    await ponerEn('copias', 'ajeno.txt', 'no tocar');
+    await elegira('copias');
+    await clic('#elegir-carpeta');
+    await mensaje('Listo: raiz-copia.json');
+    assert.deepEqual(await listar('copias'), ['ajeno.txt', 'raiz-copia.json']);
+    assert.equal(await leerDe('copias', 'ajeno.txt'), 'no tocar');
+    const c = JSON.parse(await leerDe('copias'));
+    assert.deepEqual([c.registros[0].dia, c.registros.length, c.habitos.length], ['martes 3 de marzo de 2026', 3, 3]);
+    assert.match(c.registros.find((r) => r.nombre === 'Leer').respuesta, /^Mínimo: 2 páginas$/);
+    assert.match(await texto('[data-carpeta=ajustes]'), /Carpeta: copias\. Está al día\. Última copia: hoy a las 20:0\d/);
+    assert.match(await texto('[data-carpeta=ultima]'), /^La última es del miércoles 4 de marzo de 2026\.$/);
+    await js(`document.querySelector('[data-carpeta]').scrollIntoView({ block: 'center' })`);
+    await foto('51-carpeta-al-dia');
+  });
+
+  await paso('lo que escribes llega solo: marca, nota, línea y revisión a medias', async () => {
+    await ver('#hoy');
+    await clic('#completo-leer');
+    await hasta(`document.querySelector('#nota-leer')`);
+    await escribir('#nota-leer', 'en el bus');
+    await escribir('#linea', 'Llovió toda la tarde');
+    await hastaCopia((c) => c.lineas[0]?.texto === 'Llovió toda la tarde' && c.registros.some((r) => r.nota === 'en el bus' && r.respuesta === 'Completo: 10 páginas'), 'marca, nota y línea');
+    await ver('#revision');
+    await escribir('#r-funciono', 'leer temprano');
+    await hastaCopia((c) => c.revisionesAMedias[0]?.funciono === 'leer temprano', 'revisión a medias');
+    await ver('#hoy');
+    assert.equal(await js(`return ${aviso}`), null, 'sin nada pendiente, Hoy no dice nada');
+  });
+
+  await paso('al salir de la app se copia de una vez, sin esperar', async () => {
+    await escribir('#linea', 'Justo antes de salir');
+    const t = Date.now();
+    await js(`Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'));`);
+    await hastaCopia((c) => c.lineas[0].texto === 'Justo antes de salir', 'al salir');
+    assert.ok(Date.now() - t < 1200, `tardó ${Date.now() - t} ms`);
+  });
+
+  await paso('si Android olvida el permiso, el aviso no mueve los botones y un toque la pone al día', async () => {
+    await olvidarPermiso();
+    await abrir('#hoy');
+    assert.equal(await js(`return ${aviso}`), null, 'nada pendiente: no pide nada');
+    await clic('#minimo-entrenar');
+    await hasta(`document.querySelector('#minimo-entrenar[aria-pressed=true]')`);
+    const altura = () => js(`return document.querySelector('#minimo-estudiar').getBoundingClientRect().top + scrollY`); // En la página, no en la pantalla: enfocar la desplaza.
+    const antes = await altura();
+    await js(`document.querySelector('#linea').focus()`);
+    await escribir('#linea', 'Sin permiso todavía');
+    await hasta(aviso);
+    assert.equal(await altura(), antes);
+    assert.equal(await js(`return document.activeElement.id`), 'linea', 'no interrumpe lo que se escribe');
+    assert.ok(!(await leerDe('copias')).includes('Sin permiso todavía'));
+    await js(`document.activeElement.blur(); scrollTo(0, document.body.scrollHeight)`);
+    await foto('52-carpeta-pendiente');
+    await clic('#copiar-carpeta');
+    await hastaCopia((c) => c.lineas[0].texto === 'Sin permiso todavía' && c.registros.some((r) => r.habito === 'entrenar' && r.fecha === '2026-03-04'), 'al dar permiso');
+    await hasta(`!${aviso}`);
+    await escribir('#linea', 'Ya va sola otra vez');
+    await hastaCopia((c) => c.lineas[0].texto === 'Ya va sola otra vez', 'con el permiso renovado');
+  });
+
+  await paso('lo que quedó sin copiar se dice arriba al volver a entrar; negar el permiso no pierde nada', async () => {
+    await olvidarPermiso('denied');
+    await abrir('#hoy');
+    await escribir('#linea', 'Quedó pendiente');
+    await hasta(aviso);
+    await abrir('#hoy');
+    await hasta(aviso);
+    assert.ok(await js(`return document.querySelector('.lista').firstElementChild.matches('[data-carpeta]')`));
+    assert.equal(await js(`return document.querySelectorAll('.lista [data-carpeta]').length`), 1);
+    await foto('53-carpeta-arriba');
+    await clic('#copiar-carpeta');
+    await hasta(`${aviso}?.innerText.includes('Sin permiso no puedo copiar')`);
+    assert.equal(await js(`return document.querySelector('#linea').value`), 'Quedó pendiente');
+    await js(`respuesta = 'granted'`);
+    await clic('#copiar-carpeta');
+    await hastaCopia((c) => c.lineas[0].texto === 'Quedó pendiente', 'al permitir después');
+  });
+
+  await paso('no pisa la copia de otro aparato; al elegirla de nuevo la conserva', async () => {
+    const ajena = JSON.stringify({ app: 'raiz', version: 1, dispositivo: 'otro', habitos: [], registros: [] });
+    await ponerEn('copias', 'raiz-copia.json', ajena);
+    await escribir('#linea', 'No debe pisar');
+    await hasta(`${aviso}?.innerText.includes('otro aparato')`);
+    assert.equal(await leerDe('copias'), ajena);
+    await ver('#ajustes');
+    await elegira('copias');
+    await clic('#elegir-carpeta');
+    await hastaCopia((c) => c.lineas?.[0]?.texto === 'No debe pisar', 'al elegirla de nuevo');
+    const anterior = (await listar('copias')).find((x) => x.startsWith('raiz-copia-anterior-'));
+    assert.equal(await leerDe('copias', anterior), ajena);
+  });
+
+  await paso('si la carpeta desaparece lo dice, y elegir otra lo arregla', async () => {
+    await js(`await (await navigator.storage.getDirectory()).removeEntry('copias', { recursive: true })`);
+    await ver('#hoy');
+    await escribir('#linea', 'Sin carpeta');
+    await hasta(`${aviso}?.innerText.includes('No encuentro la carpeta')`);
+    await clic('.lista [data-carpeta] a');
+    await hasta(`document.querySelector('#elegir-carpeta')`);
+    await elegira('nuevas');
+    await clic('#elegir-carpeta');
+    await hastaCopia((c) => c.lineas[0].texto === 'Sin carpeta', 'en la carpeta nueva', 'nuevas');
+  });
+
+  await paso('dejar de copiar no borra el archivo ni sigue escribiendo', async () => {
+    const antes = await leerDe('nuevas');
+    await clic('#soltar-carpeta');
+    await hasta(`!document.querySelector('#soltar-carpeta')`);
+    await ver('#hoy');
+    await escribir('#linea', 'Esto ya no sale');
+    await espera(2000);
+    assert.equal(await leerDe('nuevas'), antes);
+    assert.equal(await js(`return ${aviso}`), null);
+  });
+
+  await paso('el archivo de la carpeta sirve para recuperar todo', async () => {
+    const guardada = JSON.parse(await leerDe('nuevas'));
+    await js(`const e = await import('./js/estado.js'); await e.reemplazar({ habitos: [], registros: [], revisiones: [], lineas: [] });`);
+    await ver('#ajustes');
+    await js(`const d = new DataTransfer(); d.items.add(await (await (await ${dir('nuevas')}).getFileHandle('raiz-copia.json')).getFile());
+      const i = document.querySelector('#archivo'); i.files = d.files; i.dispatchEvent(new Event('change'));`);
+    await mensaje('Copia importada: 3 hábitos');
+    assert.deepEqual(await js(`const { datos } = await import('./js/estado.js'); return [datos.habitos.length, datos.registros.length, datos.lineas[0].texto]`),
+      [3, guardada.registros.length, 'Sin carpeta']);
+  });
+
+  await paso('sin internet también copia', async () => {
+    await elegira('nuevas');
+    await clic('#elegir-carpeta');
+    await mensaje('Listo: raiz-copia.json');
+    await js(`await navigator.serviceWorker.ready; while (!navigator.serviceWorker.controller) await new Promise((r) => setTimeout(r, 20));`);
+    servidor.closeAllConnections();
+    await new Promise((r) => servidor.close(r));
+    servidor = null;
+    await abrir('#hoy');
+    await escribir('#linea', 'En modo avión');
+    await hasta(aviso);
+    await js(`respuesta = 'granted'`);
+    await clic('#copiar-carpeta');
+    await hastaCopia((c) => c.lineas[0].texto === 'En modo avión', 'sin red', 'nuevas');
   });
 }
 

@@ -3,6 +3,9 @@ const NOMBRE = 'raiz';
 const TABLAS = { habitos: 'id', registros: 'clave', revisiones: 'semana', meta: 'clave', lineas: 'fecha' };
 const DATOS = ['habitos', 'registros', 'revisiones', 'lineas'];
 let conexion;
+let avisarEscritura = () => {};
+/** Llama a `f` cada vez que algo queda guardado. Lo usa la copia en una carpeta. */
+export const alEscribir = (f) => { avisarEscritura = f; };
 
 function abrir() {
   conexion ??= new Promise((ok, mal) => {
@@ -31,7 +34,10 @@ async function transaccion(tablas, modo, trabajo, reintento = false) {
     return await new Promise((ok, mal) => {
       const t = db.transaction(tablas, modo);
       const salida = trabajo(t);
-      t.oncomplete = () => ok(salida);
+      t.oncomplete = () => {
+        ok(salida);
+        if (modo === 'readwrite') avisarEscritura();
+      };
       t.onerror = t.onabort = () => mal(t.error ?? new Error('No se pudo guardar'));
     });
   } catch (e) {

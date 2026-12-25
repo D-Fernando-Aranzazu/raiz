@@ -1,9 +1,11 @@
 // Arranque y navegación. Cada pantalla es una función que devuelve { nodo, alSalir? }.
+import { iniciar as iniciarCarpeta } from './carpeta.js';
 import { alCambiarEnOtraPestana, cargar, datos, hoy } from './estado.js';
 import { cuidarDatos, instalacion } from './sistema.js';
 import { avisar, h, icono } from './ui.js';
 import { aplicarTema, vistaAjustes } from './vistas/ajustes.js';
 import { vistaArbol } from './vistas/arbol.js';
+import { refrescarCarpeta } from './vistas/carpeta.js';
 import { vistaCuaderno } from './vistas/cuaderno.js';
 import { vistaHabito } from './vistas/habito.js';
 import { vistaHoy } from './vistas/hoy.js';
@@ -138,6 +140,8 @@ try {
   });
   instalacion.escuchar(() => { if (!escribiendo() && !intocable()) pintar({ conservar: true }); });
   if (datos.habitos.length && instalacion.instalada()) cuidarDatos();
+  // Se mira la carpeta antes de pintar, para que su aviso no mueva la pantalla después. Si tarda, no se espera.
+  await Promise.race([iniciarCarpeta(refrescarCarpeta), new Promise((ok) => setTimeout(ok, 300))]);
   pintar();
 } catch (e) {
   console.error(e);

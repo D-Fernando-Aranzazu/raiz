@@ -1,4 +1,5 @@
 // Hoy: el árbol arriba, siempre a la vista, y debajo los hábitos para marcar.
+import { estado as estadoCarpeta } from '../carpeta.js';
 import * as D from '../dominio.js';
 import { ajustar, anotar, arribos, datos, escribirLinea, guardarHabito, hoy as diaActual, marcar, poner, porConocer, recien } from '../estado.js';
 import { diaDe, esFecha, fechaCorta, fechaLarga, nombreDia, diaSemana, relativa, sumar } from '../fechas.js';
@@ -9,9 +10,13 @@ import { tocarNota } from '../sonido.js';
 import { visitante } from '../visitantes.js';
 import { avisar, h, icono, marca } from '../ui.js';
 import { instalacion, exportar } from '../sistema.js';
+import { cajaCarpeta } from './carpeta.js';
 
 /** Lo marcado en esta visita sigue abierto; al volver a entrar, se pliega. */
 const recientes = new Set();
+/** El aviso de la carpeta sale arriba solo si ya hacía falta al entrar. Lo que falte después se dice
+    al final: si apareciera arriba, movería los botones justo cuando se van a tocar. */
+let copiaArriba = false;
 let cola = Promise.resolve();
 let ultimoToque = { boton: '', cuando: 0 };
 
@@ -50,7 +55,10 @@ export function contarTocado(cosa, hoy) {
 export const presentar = (id, ir) => avisar(`Llegó un visitante: ${visitante(id).nombre}.`, { texto: 'Conocerlo', hacer: () => ir(`#cuaderno?ver=${id}`) }, 9000);
 
 export function vistaHoy({ parametros, repintar, ir, conservar }) {
-  if (!conservar) recientes.clear();
+  if (!conservar) {
+    recientes.clear();
+    copiaArriba = estadoCarpeta().atrasada;
+  }
   const hoy = diaActual();
   const pedida = parametros.get('dia');
   const fecha = esFecha(pedida) && pedida < hoy ? pedida : hoy;
@@ -153,6 +161,7 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
   }
 
   lista.append(lineaDelDia(fecha, esHoy));
+  if (!lista.querySelector('[data-carpeta]')) lista.append(cajaCarpeta('aviso'));
   if (esHoy) {
     if (fijos.length && !pendientes.length) lista.append(cierre(hoy));
   }
@@ -228,9 +237,11 @@ function recados(hoy, repintar, regreso) {
     lista.push(h('p', { class: 'recado' }, `Dejaste un momento de ${enCurso.nombre} abierto. `, h('a', { href: `#momento/${encodeURIComponent(enCurso.id)}` }, 'Volver a él')));
   } else if (regreso) {
     return lista; // Lo demás puede esperar.
+  } else if (copiaArriba && estadoCarpeta().atrasada) {
+    lista.push(cajaCarpeta('aviso'));
   } else if (D.revisionPendiente(datos.revisiones, datos.registros, hoy)) {
     lista.push(h('p', { class: 'recado' }, 'La semana está lista para mirarla. Son tres preguntas. ', h('a', { href: '#revision' }, 'Hacer la revisión')));
-  } else if (D.tocaRespaldo(datos.meta, datos.registros, hoy)) {
+  } else if (!estadoCarpeta().activa && D.tocaRespaldo(datos.meta, datos.registros, hoy)) {
     const u = datos.meta.ultimoRespaldo;
     lista.push(h('p', { class: 'recado' },
       u ? `Tu última copia es del ${fechaCorta(u)}. ` : 'Tu árbol vive solo en este dispositivo y aún no tiene copia. ',

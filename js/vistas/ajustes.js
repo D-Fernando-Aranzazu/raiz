@@ -1,13 +1,13 @@
 // Ajustes: hábitos en pausa, copias, avisos, corte del día y tema.
 import * as D from '../dominio.js';
 import { ajustar, cambiarCorte, cargar, corte, datos, guardarHabito, hoy as diaActual, reemplazar } from '../estado.js';
-import { fechaLarga } from '../fechas.js';
 import { activarAvisos, apagarAvisos, cuidarDatos, datosCuidados, estadoAvisos, exportar, instalacion } from '../sistema.js';
 import { tocarPrueba } from '../sonido.js';
 import { avisar, h, icono, preguntar } from '../ui.js';
+import { cajaCarpeta } from './carpeta.js';
 
 /** La misma de sw.js y package.json; una prueba lo vigila. */
-export const VERSION = '2.1.1';
+export const VERSION = '2.2.0';
 
 export const aplicarTema = () => globalThis.ponerTema(datos.meta.tema ?? 'oscuro');
 const cuantos = (d) => `${d.habitos.length} ${d.habitos.length === 1 ? 'hábito' : 'hábitos'} y ${d.registros.length} ${d.registros.length === 1 ? 'día marcado' : 'días marcados'}`;
@@ -15,7 +15,6 @@ const cuantos = (d) => `${d.habitos.length} ${d.habitos.length === 1 ? 'hábito'
 export function vistaAjustes({ repintar, origen }) {
   const hoy = diaActual();
   const pausados = datos.habitos.filter((x) => D.enPausa(x, hoy));
-  const u = datos.meta.ultimoRespaldo;
 
   const archivo = h('input', { type: 'file', id: 'archivo', accept: '.json,application/json', hidden: true, onchange: () => importar(archivo.files[0]) });
   async function importar(f) {
@@ -61,10 +60,11 @@ export function vistaAjustes({ repintar, origen }) {
     nodo: h('div', { class: 'pantalla texto' },
       h('header', { class: 'barra' }, h('a', { class: 'redondo volver', href: origen, 'aria-label': 'Volver' }, icono('atras')), h('h1', {}, 'Ajustes')),
       h('section', {}, h('h2', {}, 'Copia de tus datos'),
-        h('p', {}, 'Todo vive en este dispositivo. Si se pierde o borras los datos del navegador, solo te salva una copia. ', u ? `La última es del ${fechaLarga(u, { anio: true })}.` : 'Aún no has guardado ninguna.'),
+        h('p', {}, 'Todo vive en este dispositivo. Si se pierde o borras los datos del navegador, solo te salva una copia. ', cajaCarpeta('ultima')),
         h('div', { class: 'acciones' },
           h('button', { type: 'button', class: 'boton principal', id: 'exportar', disabled: !datos.habitos.length, onclick: async () => { await exportar(); repintar(); } }, 'Exportar copia'),
           h('button', { type: 'button', class: 'boton', id: 'importar', onclick: () => archivo.click() }, 'Importar copia'), archivo), cuidado),
+      h('section', {}, h('h2', {}, 'Copia en una carpeta'), cajaCarpeta('ajustes')),
       pausados.length > 0 && h('section', {}, h('h2', {}, 'En pausa'), h('ul', { class: 'pausados' }, pausados.map((x) =>
         h('li', {}, h('a', { href: `#habito/${encodeURIComponent(x.id)}` }, x.nombre),
           h('button', { type: 'button', class: 'enlace', onclick: async () => { await guardarHabito(D.reanudar(x, hoy)); avisar(`${x.nombre} vuelve a tu lista.`); repintar(); } }, 'Reanudar'))))),

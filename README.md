@@ -59,8 +59,22 @@ No hay servidor, así que Android decide cuándo despertar a Raíz. Suele hacerl
 
 - Están en la base del navegador (IndexedDB) de **ese** dispositivo y **esa** dirección. El teléfono y el computador no se sincronizan.
 - Para pasarlos: Ajustes → Exportar copia en uno, Importar copia en el otro. *Combinar* conserva lo más reciente de cada día.
-- La app recuerda cada semana guardar una copia. Súbela a tu nube.
+- La app recuerda cada semana guardar una copia, salvo que tengas la copia en una carpeta.
 - Borrar los datos de navegación o desinstalar puede eliminarlos.
+
+## Copia en una carpeta (Syncthing)
+
+En **Ajustes → Copia en una carpeta** eliges una carpeta una sola vez. Raíz mantiene ahí `raiz-copia.json`, sin cifrar, con todo lo que escribes: hábitos, días marcados, notas, líneas y revisiones, también las que dejas a medias. Cada día trae la fecha, el nombre del hábito y la respuesta en palabras, y el archivo empieza explicando qué es cada cosa. Así lo entiende cualquiera, persona o IA, sin conocer la app.
+
+- **Solo sale.** Nunca trae cambios de la carpeta ni borra nada. Si editas el archivo en el computador, Raíz lo reemplaza con el siguiente cambio.
+- **Va sola mientras haya permiso.** Se actualiza segundo y medio después de cada cambio y al salir de la app.
+- **Chrome en Android recuerda la carpeta, pero no el permiso.** Lo olvida al cerrar la app o tras unas 16 horas en segundo plano. Si queda algo sin copiar, en Hoy aparece **Copiar ahora**: un toque y **Permitir**.
+- Necesita Chrome 132 o más nuevo. Android no deja elegir la raíz del almacenamiento ni la de Descargas: usa una subcarpeta.
+- Usa una carpeta distinta por aparato. En Syncthing, ponla en el teléfono como **Solo enviar**. Puede ser la misma de otras apps: cada una escribe su propio archivo.
+- Si ya había una copia de otro aparato, o de antes de reinstalar, la conserva como `raiz-copia-anterior-….json`.
+- Sirve para recuperar todo: **Ajustes → Importar copia**.
+
+Fuentes de los límites, revisadas en diciembre de 2026: [compatibilidad](https://developer.mozilla.org/docs/Web/API/Window/showDirectoryPicker) y [permisos en el código de Chromium](https://github.com/chromium/chromium/blob/main/chrome/browser/file_system_access/file_system_access_features.cc) (`kFileSystemAccessPersistentPermissions`, apagado en Android).
 
 ## Detalles que conviene saber
 
@@ -94,6 +108,7 @@ No hay dependencias que instalar. La segunda necesita Chrome o Edge.
 | `js/miradas.js` | Totales, observaciones y la pregunta del día |
 | `js/fondo.js`, `js/sonido.js` | Imagen para fondo de pantalla y nota al marcar |
 | `js/fechas.js` | Días, semanas y corte del día |
+| `js/copia.js`, `js/carpeta.js` | El archivo legible y la carpeta donde se guarda |
 | `js/db.js`, `js/estado.js` | IndexedDB y datos en memoria |
 | `js/escena.js`, `js/ui.js` | Dibujo del árbol en pantalla y piezas de interfaz |
 | `js/vistas/` | Una pantalla por archivo |
