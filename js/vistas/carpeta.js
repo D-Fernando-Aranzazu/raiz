@@ -3,7 +3,7 @@ import { ARCHIVO, elegir, estado, puedeCarpeta, reactivar, soltar } from '../car
 import { horaDe } from '../copia.js';
 import { datos } from '../estado.js';
 import { diaDe, fechaLarga, relativa } from '../fechas.js';
-import { avisar, h } from '../ui.js';
+import { avisar, h, llenar } from '../ui.js';
 
 let ocupada = false;
 /** Corre una acción sin dejar que un segundo toque abra otro permiso encima. */
@@ -55,18 +55,18 @@ function dibujarUltima() {
 }
 
 const DIBUJOS = { aviso: dibujarAviso, ajustes: dibujarAjustes, ultima: dibujarUltima };
-const llenar = (caja) => caja.replaceChildren(...DIBUJOS[caja.dataset.carpeta](estado()));
+const dibujar = (caja) => llenar(caja, DIBUJOS[caja.dataset.carpeta](estado()));
 
 /** Un espacio que se mantiene al día: 'aviso' en Hoy (vacío si no hace falta), 'ajustes' o 'ultima'. */
 export function cajaCarpeta(cual) {
   const caja = cual === 'ultima' ? h('span', { 'data-carpeta': cual }) : h('div', { class: 'zona', 'data-carpeta': cual });
-  llenar(caja);
+  dibujar(caja);
   return caja;
 }
 
 /** Actualiza solo esos espacios: puede llegar mientras se escribe, y lo demás no debe moverse. */
 export function refrescarCarpeta() {
   const foco = document.activeElement?.id;
-  document.querySelectorAll('[data-carpeta]').forEach(llenar);
+  document.querySelectorAll('[data-carpeta]').forEach(dibujar);
   if (foco && document.activeElement?.id !== foco) document.getElementById(foco)?.focus({ preventScroll: true });
 }

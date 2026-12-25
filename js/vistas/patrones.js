@@ -3,7 +3,7 @@ import * as D from '../dominio.js';
 import { datos, hoy as diaActual } from '../estado.js';
 import { SEMANA, diaSemana, diasDelMes, esFecha, fechaLarga, inicialDia, moverMes, nombreDia, nombreMes, rangoSemana, semanaDe, sumar } from '../fechas.js';
 import { observaciones } from '../miradas.js';
-import { h, icono, marca } from '../ui.js';
+import { agregar, h, icono, marca, mayuscula } from '../ui.js';
 
 const DICHO = { completo: 'completo', minimo: 'mínimo', no: 'no hoy' };
 const decimal = (n) => n.toLocaleString('es', { maximumFractionDigits: 1 });
@@ -13,13 +13,13 @@ export function vistaPatrones({ parametros, ir }) {
   const porMes = parametros.get('ver') === 'mes';
   const nodo = h('div', { class: 'pantalla texto' }, h('h1', {}, 'Patrones'));
   if (!datos.registros.length) {
-    nodo.append(h('p', { class: 'vacio' }, 'Aquí verás tus semanas y cómo va cada hábito. Aparece en cuanto marques el primero.'), h('a', { class: 'boton', href: '#hoy' }, 'Ir a Hoy'));
+    agregar(nodo, h('p', { class: 'vacio' }, 'Aquí verás tus semanas y cómo va cada hábito. Aparece en cuanto marques el primero.'), h('a', { class: 'boton', href: '#hoy' }, 'Ir a Hoy'));
     return { nodo };
   }
-  nodo.append(h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Periodo' },
+  agregar(nodo, h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Periodo' },
     h('button', { type: 'button', id: 'ver-semana', 'aria-pressed': String(!porMes), onclick: () => ir('#patrones') }, 'Semana'),
     h('button', { type: 'button', id: 'ver-mes', 'aria-pressed': String(porMes), onclick: () => ir('#patrones?ver=mes') }, 'Mes')));
-  nodo.append(porMes ? mes(parametros, hoy, ir) : semana(parametros, hoy, ir), notado(hoy) ?? '', mejoresDias(hoy) ?? '', caidas(hoy) ?? '', razones(hoy) ?? '');
+  agregar(nodo, porMes ? mes(parametros, hoy, ir) : semana(parametros, hoy, ir), notado(hoy), mejoresDias(hoy), caidas(hoy), razones(hoy));
   return { nodo };
 }
 
@@ -57,7 +57,7 @@ function mes(parametros, hoy, ir) {
   const dias = diasDelMes(m);
   const huecos = (diaSemana(dias[0]) + 6) % 7;
   return h('section', {},
-    pasador(nombreMes(m), enlace(moverMes(m, -1)), siguiente <= hoy.slice(0, 7) ? enlace(siguiente) : null, ir),
+    pasador(mayuscula(nombreMes(m)), enlace(moverMes(m, -1)), siguiente <= hoy.slice(0, 7) ? enlace(siguiente) : null, ir),
     h('p', { class: 'filtro' }, h('label', { for: 'filtro-habito' }, 'Ver'),
       h('select', { id: 'filtro-habito', onchange: (e) => ir(enlace(m, e.target.value)) },
         h('option', { value: '' }, 'todos los hábitos'), datos.habitos.map((x) => h('option', { value: x.id, selected: x === elegido }, x.nombre)))),
@@ -78,7 +78,7 @@ function mes(parametros, hoy, ir) {
 }
 
 function notado(hoy) {
-  const lista = observaciones(datos, hoy).slice(0, 5);
+  const lista = observaciones(datos, hoy, { conDia: false }).slice(0, 5);
   return lista.length ? h('section', {}, h('h2', {}, 'Lo que se nota'), h('ul', { class: 'notado' }, lista.map((t) => h('li', {}, t)))) : null;
 }
 

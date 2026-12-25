@@ -8,7 +8,7 @@ import { IDEAS } from '../ideas.js';
 import { loHecho, observacionDelDia, preguntaDelDia } from '../miradas.js';
 import { tocarNota } from '../sonido.js';
 import { visitante } from '../visitantes.js';
-import { avisar, h, icono, marca } from '../ui.js';
+import { agregar, avisar, h, icono, llenar, marca, unaVez } from '../ui.js';
 import { instalacion, exportar } from '../sistema.js';
 import { cajaCarpeta } from './carpeta.js';
 
@@ -52,11 +52,14 @@ export function contarTocado(cosa, hoy) {
 }
 
 /** Aviso de que un ave acaba de llegar. */
-export const presentar = (id, ir) => avisar(`Llegó un visitante: ${visitante(id).nombre}.`, { texto: 'Conocerlo', hacer: () => ir(`#cuaderno?ver=${id}`) }, 9000);
+export const presentar = (id, ir) => avisar(`Llegó un visitante: ${visitante(id).nombre}.`, { texto: 'Conocerlo', pasajera: true, hacer: () => ir(`#cuaderno?ver=${id}`) }, 9000);
 
 export function vistaHoy({ parametros, repintar, ir, conservar }) {
   if (!conservar) {
     recientes.clear();
+    ultimoToque = { boton: '', cuando: 0 }; // Salir y volver no es un toque doble.
+    // Al volver de un momento, lo recién marcado queda abierto: ahí se escribe la nota.
+    if (recien.nueva) recientes.add(recien.nueva);
     copiaArriba = estadoCarpeta().atrasada;
   }
   const hoy = diaActual();
@@ -66,7 +69,7 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
 
   const pie = h('p', { class: 'pie-escena', 'aria-live': 'polite' });
   const escena = crearEscena({
-    alTocar: (cosa) => pie.replaceChildren(...[contarTocado(cosa, hoy) ?? textoPie()].flat().filter(Boolean)),
+    alTocar: (cosa) => llenar(pie, contarTocado(cosa, hoy) ?? textoPie()),
   });
   // El árbol muestra siempre el presente, aunque se esté marcando un día pasado.
   const modelo = escena.mostrar({ ...datos, arribos: arribos() }, hoy, { nueva: recien.nueva, llegando: recien.llegando });
@@ -78,7 +81,7 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
     const deHoy = datos.registros.filter((r) => r.fecha === hoy && D.cumplido(r)).length;
     return `${contarHojas(modelo.hojas)}${deHoy ? `, ${deHoy} de hoy` : ''}`;
   };
-  pie.append(textoPie());
+  agregar(pie, textoPie());
 
   const irADia = (f) => ir(f === hoy ? '#hoy' : `#hoy?dia=${f}`);
   escena.nodo.prepend(h('header', { class: 'cabecera' },
@@ -86,13 +89,13 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
     h('h1', {}, esHoy ? fechaLarga(fecha) : relativa(fecha, hoy)),
     h('button', { type: 'button', class: 'redondo', id: 'dia-despues', 'aria-label': 'Día siguiente', disabled: esHoy, onclick: () => irADia(sumar(fecha, 1)) }, icono('adelante')),
     h('a', { class: 'redondo aparte', href: '#ajustes', 'aria-label': 'Ajustes' }, icono('ajustes'))));
-  escena.nodo.append(pie);
+  agregar(escena.nodo, pie);
 
   const lista = h('div', { class: 'lista' });
   const nodo = h('div', { class: 'pantalla con-escena' }, escena.nodo, lista);
 
   if (!datos.habitos.length) {
-    lista.append(bienvenida());
+    agregar(lista, bienvenida());
     return { nodo };
   }
   const alVolver = () => {
@@ -107,14 +110,14 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
   const tocan = visibles.filter((x) => D.aplica(x, fecha) || datos.indice.has(D.clave(x.id, fecha)));
   const noTocan = visibles.filter((x) => !tocan.includes(x));
 
-  if (!esHoy) lista.append(h('p', { class: 'nota' }, `Estás marcando ${relativa(fecha, hoy) === 'ayer' ? 'ayer' : `el ${fechaLarga(fecha)}`}. `, h('a', { href: '#hoy' }, 'Volver a hoy')));
+  if (!esHoy) agregar(lista, h('p', { class: 'nota' }, `Estás marcando ${relativa(fecha, hoy) === 'ayer' ? 'ayer' : `el ${fechaLarga(fecha)}`}. `, h('a', { href: '#hoy' }, 'Volver a hoy')));
   else if (hoy !== diaDe(new Date())) {
-    lista.append(h('p', { class: 'nota' }, `Ya pasó la medianoche, pero esto aún cuenta como ${nombreDia(diaSemana(hoy))}.`));
+    agregar(lista, h('p', { class: 'nota' }, `Ya pasó la medianoche, pero esto aún cuenta como ${nombreDia(diaSemana(hoy))}.`));
   }
   const avisos = new Map(esHoy ? tocan.map((x) => [x.id, D.aviso(x, datos.indice, hoy)]).filter(([, a]) => a) : []);
   // Al volver tras varios días, un solo recado en vez de un regaño por hábito.
   const regreso = avisos.size >= 2;
-  if (esHoy) lista.append(...recados(hoy, repintar, regreso && [...avisos.values()][0]));
+  if (esHoy) agregar(lista, recados(hoy, repintar, regreso && [...avisos.values()][0]));
 
   const marcarYPintar = (habito, estado, cuando) => {
     const clave = D.clave(habito.id, fecha);
@@ -139,19 +142,19 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
   };
 
   const pintarFila = (x) => fila(x, fecha, esHoy, marcarYPintar, regreso ? null : avisos.get(x.id));
-  lista.append(...tocan.map(pintarFila));
+  agregar(lista, tocan.map(pintarFila));
   if (!tocan.length) {
-    lista.append(h('p', { class: 'vacio' }, visibles.length ? 'Hoy no toca nada. Descansar también es parte.' : 'Ese día aún no tenías hábitos activos.'));
+    agregar(lista, h('p', { class: 'vacio' }, visibles.length ? 'Hoy no toca nada. Descansar también es parte.' : 'Ese día aún no tenías hábitos activos.'));
   }
   if (noTocan.length) {
-    lista.append(h('details', { class: 'plegado', id: 'no-tocan' },
+    agregar(lista, h('details', { class: 'plegado', id: 'no-tocan' },
       h('summary', {}, esHoy ? 'Hoy no tocan, pero puedes' : 'No tocaban, pero puedes marcarlos'),
       noTocan.map(pintarFila)));
   }
-  const fijos = tocan.filter((x) => !(D.esFlexible(x, hoy) && x.umbral > 2));
+  const fijos = tocan.filter((x) => !D.esOcasional(x, hoy));
   const pendientes = fijos.filter((x) => !datos.indice.has(D.clave(x.id, fecha)));
   if (esHoy && pendientes.length >= 2 && tocan.some((x) => datos.indice.has(D.clave(x.id, hoy)))) {
-    lista.append(h('button', {
+    agregar(lista, h('button', {
       type: 'button', class: 'enlace suave', id: 'lo-demas', onclick: async () => {
         for (const x of pendientes) await marcar(x.id, hoy, 'no');
         avisar('Anotado. Mañana sigue.', { texto: 'Deshacer', hacer: async () => { for (const x of pendientes) await poner(D.clave(x.id, hoy), null); repintar(); } }, 9000);
@@ -160,12 +163,12 @@ export function vistaHoy({ parametros, repintar, ir, conservar }) {
     }, 'Lo demás, hoy no'));
   }
 
-  lista.append(lineaDelDia(fecha, esHoy));
-  if (!lista.querySelector('[data-carpeta]')) lista.append(cajaCarpeta('aviso'));
+  agregar(lista, lineaDelDia(fecha, esHoy));
+  if (!lista.querySelector('[data-carpeta]')) agregar(lista, cajaCarpeta('aviso'));
   if (esHoy) {
-    if (fijos.length && !pendientes.length) lista.append(cierre(hoy));
+    if (fijos.length && !pendientes.length) agregar(lista, cierre(hoy));
   }
-  lista.append(h('a', { class: 'boton', href: '#habito/nuevo' }, 'Nuevo hábito'));
+  agregar(lista, h('a', { class: 'boton', href: '#habito/nuevo' }, 'Nuevo hábito'));
   return { nodo, alSalir };
 }
 
@@ -200,7 +203,9 @@ function fila(x, fecha, esHoy, alMarcar, a) {
     !r && h('p', { class: 'propio plan' }, D.frasePlan(x)),
     a && h('p', { class: 'aviso' }, D.textoAviso(a), ' ', a.dias >= 10
       ? h('a', { href: `#habito/${encodeURIComponent(x.id)}` }, 'Quizá el plan necesita un cambio.')
-      : h('a', { href: `#hoy?dia=${sumar(fecha, -1)}` }, '¿Sí lo hiciste? Marcar ayer')),
+      // Si ese día ya dijiste «No hoy», no se vuelve a preguntar.
+      : !datos.indice.has(D.clave(x.id, a.falto)) && h('a', { href: `#hoy?dia=${a.falto}` },
+        `¿Sí lo hiciste? Marcar ${relativa(a.falto, fecha) === 'ayer' ? 'ayer' : `el ${fechaLarga(a.falto)}`}`)),
     a && x.porque && h('p', { class: 'porque' }, 'Lo haces por esto: ', h('q', { class: 'propio' }, x.porque)),
     opciones, nota);
 }
@@ -213,13 +218,13 @@ function recadoRegreso(aviso, hoy, repintar) {
     fuera && !hay(hoy) ? 'Hace días que no pasas. ' : 'Hay ramas que llevan días solas. ',
     `Con una cosa pequeña basta hoy: ${aviso.habito.minima}. `,
     fuera && h('button', {
-      type: 'button', class: 'enlace', id: 'estuve-fuera', onclick: async () => {
+      type: 'button', class: 'enlace', id: 'estuve-fuera', onclick: unaVez(async () => {
         const nuevos = D.estuveFuera(datos.habitos, datos.indice, hoy);
         const previos = nuevos.map((n) => datos.habitos.find((x) => x.id === n.id));
         for (const x of nuevos) await guardarHabito(x);
         avisar('Esos días no cuentan. Tu árbol te esperó.', { texto: 'Deshacer', hacer: async () => { for (const x of previos) await guardarHabito(x); repintar(); } }, 9000);
         repintar();
-      },
+      }),
     }, 'Estuve fuera esos días'));
 }
 
@@ -245,7 +250,7 @@ function recados(hoy, repintar, regreso) {
     const u = datos.meta.ultimoRespaldo;
     lista.push(h('p', { class: 'recado' },
       u ? `Tu última copia es del ${fechaCorta(u)}. ` : 'Tu árbol vive solo en este dispositivo y aún no tiene copia. ',
-      h('button', { type: 'button', class: 'enlace', id: 'copia-ya', onclick: async () => { await exportar(); repintar(); } }, 'Guardar copia'), ' ',
+      h('button', { type: 'button', class: 'enlace', id: 'copia-ya', onclick: unaVez(async () => { await exportar(); repintar(); }) }, 'Guardar copia'), ' ',
       h('button', { type: 'button', class: 'enlace suave', onclick: async () => { await ajustar('posponerRespaldo', sumar(hoy, 2)); repintar(); } }, 'En dos días')));
   } else if (nuevos.length) {
     lista.push(h('p', { class: 'recado' }, nuevos.length === 1 ? `Hay un visitante en tu árbol: ${visitante(nuevos[0]).nombre}. ` : `Hay ${nuevos.length} visitantes nuevos en tu árbol. `,

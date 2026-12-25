@@ -1,13 +1,12 @@
 // El árbol en grande: recorrer el tiempo, mirar una rama, tocar una hoja.
-import { estadoRama } from '../dominio.js';
 import { arbolDeEjemplo } from '../ejemplo.js';
 import { arribos as misArribos, datos, hoy as diaActual } from '../estado.js';
-import { contarHojas, crearEscena } from '../escena.js';
+import { comoVa, contarHojas, crearEscena } from '../escena.js';
 import { diferencia, fechaLarga, relativa, sumar } from '../fechas.js';
 import { guardarFondo } from '../fondo.js';
 import { AVES, marco } from '../aves.js';
 import { llegadas } from '../visitantes.js';
-import { h, icono, svg } from '../ui.js';
+import { agregar, h, icono, llenar, mayuscula, svg } from '../ui.js';
 import { contarTocado } from './hoy.js';
 
 export function vistaArbol({ parametros }) {
@@ -26,15 +25,12 @@ export function vistaArbol({ parametros }) {
     alTocar: (cosa) => {
       detener();
       if (ejemplo) return;
-      pie.replaceChildren(...[contarTocado(cosa, hoy) ?? textoFecha()].flat().filter(Boolean));
+      llenar(pie, contarTocado(cosa, hoy) ?? textoFecha());
     },
   });
   let fecha = hoy;
   let modelo = escena.mostrar(fuente, hoy);
-  const textoFecha = () => {
-    const cuando = relativa(fecha, hoy);
-    return `${cuando[0].toUpperCase()}${cuando.slice(1)}: ${contarHojas(modelo.hojas)}`;
-  };
+  const textoFecha = () => `${mayuscula(relativa(fecha, hoy))}: ${contarHojas(modelo.hojas)}`;
 
   const barra = h('input', {
     type: 'range', id: 'tiempo', min: 0, max: Math.max(total, 1), value: Math.max(total, 1), 'aria-label': 'Recorrer el tiempo',
@@ -46,10 +42,10 @@ export function vistaArbol({ parametros }) {
     fecha = sumar(primera, dia);
     modelo = escena.mostrar(fuente, fecha, { resaltar });
     barra.setAttribute('aria-valuetext', fechaLarga(fecha, { anio: true }));
-    pie.replaceChildren(textoFecha());
+    llenar(pie, textoFecha());
   }
   function pintarBoton() {
-    boton.replaceChildren(icono(cuadro ? 'parar' : 'reproducir'));
+    llenar(boton, icono(cuadro ? 'parar' : 'reproducir'));
     boton.setAttribute('aria-label', cuadro ? 'Detener' : 'Ver cómo creció');
   }
   function detener() {
@@ -73,7 +69,7 @@ export function vistaArbol({ parametros }) {
     pintarBoton();
   }
   pintarBoton();
-  pie.append(textoFecha());
+  agregar(pie, textoFecha());
 
   const actual = new Map(modelo.ramas.map((r) => [r.id, r]));
   const verRama = h('a', { class: 'ver-rama' }, 'Ver esta rama');
@@ -87,13 +83,13 @@ export function vistaArbol({ parametros }) {
         verRama.remove();
         if (resaltar && !ejemplo) { verRama.href = `#rama/${encodeURIComponent(x.id)}`; b.after(verRama); }
       },
-    }, h('span', {}, x.nombre), h('small', {}, `${contarHojas(r.total)}, ${r.pausada ? 'en pausa' : estadoRama(r.seco)}`));
+    }, h('span', {}, x.nombre), h('small', {}, comoVa(r)));
     return b;
   });
 
   escena.nodo.classList.add('grande');
   escena.nodo.prepend(h('header', { class: 'cabecera' }, h('h1', {}, ejemplo ? 'Árbol de ejemplo' : 'Tu árbol')));
-  escena.nodo.append(pie);
+  agregar(escena.nodo, pie);
   const nodo = h('div', { class: 'pantalla con-escena' }, escena.nodo, h('div', { class: 'lista' },
     ejemplo && h('p', { class: 'recado' }, 'Este año es inventado y no se guarda. ', h('a', { href: datos.habitos.length ? '#arbol' : '#hoy' }, datos.habitos.length ? 'Ver el tuyo' : 'Empezar el mío')),
     total > 0 && h('div', { class: 'tiempo' }, boton, barra),

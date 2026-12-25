@@ -3,11 +3,11 @@ import * as D from '../dominio.js';
 import { ajustar, cambiarCorte, cargar, corte, datos, guardarHabito, hoy as diaActual, reemplazar } from '../estado.js';
 import { activarAvisos, apagarAvisos, cuidarDatos, datosCuidados, estadoAvisos, exportar, instalacion } from '../sistema.js';
 import { tocarPrueba } from '../sonido.js';
-import { avisar, h, icono, preguntar } from '../ui.js';
+import { avisar, h, icono, llenar, preguntar, unaVez } from '../ui.js';
 import { cajaCarpeta } from './carpeta.js';
 
 /** La misma de sw.js y package.json; una prueba lo vigila. */
-export const VERSION = '2.2.0';
+export const VERSION = '2.2.1';
 
 export const aplicarTema = () => globalThis.ponerTema(datos.meta.tema ?? 'oscuro');
 const cuantos = (d) => `${d.habitos.length} ${d.habitos.length === 1 ? 'hábito' : 'hábitos'} y ${d.registros.length} ${d.registros.length === 1 ? 'día marcado' : 'días marcados'}`;
@@ -21,12 +21,16 @@ export function vistaAjustes({ repintar, origen }) {
     if (!f) return;
     archivo.value = '';
     let copia;
+    let guardada;
     try {
-      copia = D.leerCopia(await f.text());
+      const json = await f.text();
+      copia = D.leerCopia(json);
+      guardada = D.diaDeCopia(json);
     } catch (e) {
       return avisar(e.message, null, 8000);
     }
     await cargar(); // Por si otra ventana escribió algo.
+    const respaldo = datos.meta.ultimoRespaldo ?? null;
     const previo = { habitos: datos.habitos, registros: datos.registros, revisiones: datos.revisiones, lineas: datos.lineas };
     let modo = 'reemplazar';
     if (datos.habitos.length) {
@@ -35,17 +39,23 @@ export function vistaAjustes({ repintar, origen }) {
       if (!modo) return;
     }
     await reemplazar(modo === 'combinar' ? D.combinar(previo, copia) : copia);
+    // Lo que acaba de entrar ya está a salvo en ese archivo: no hay que pedir otra copia enseguida.
+    if (modo === 'reemplazar' && guardada && guardada <= hoy) await ajustar('ultimoRespaldo', guardada);
     cuidarDatos();
     repintar();
     const extra = copia.omitidos ? ` Se omitieron ${copia.omitidos} registros dañados.` : '';
-    avisar(`Copia importada: ${cuantos(datos)}.${extra}`, { texto: 'Deshacer', hacer: async () => { await reemplazar(previo); repintar(); } }, 15000);
+    avisar(`Copia importada: ${cuantos(datos)}.${extra}`, {
+      texto: 'Deshacer',
+      pasajera: true, // Más tarde borraría también lo que se marque después de importar.
+      hacer: async () => { await reemplazar(previo); await ajustar('ultimoRespaldo', respaldo); repintar(); },
+    }, 15000);
   }
 
   const zonaAvisos = h('div', { class: 'zona' }, h('p', { class: 'nota' }, 'Comprobando…'));
   const pintarAvisos = async () => {
     const estado = await estadoAvisos();
     const boton = (texto, hacer) => h('button', { type: 'button', class: 'boton', onclick: async () => { await hacer(); pintarAvisos(); } }, texto);
-    zonaAvisos.replaceChildren(...{
+    llenar(zonaAvisos, {
       activo: [h('p', {}, 'Activos. Android decide el momento; no hay hora fija.'), boton('Apagar avisos', apagarAvisos)],
       apagado: [h('p', {}, 'Un solo mensaje, sin sonido, cuando un hábito lleve días sin visita. Nada más.'), boton('Permitir avisos', activarAvisos)],
       bloqueado: [h('p', {}, 'Los bloqueaste en el navegador. Para usarlos, permite las notificaciones de esta página en sus ajustes.')],
@@ -62,7 +72,7 @@ export function vistaAjustes({ repintar, origen }) {
       h('section', {}, h('h2', {}, 'Copia de tus datos'),
         h('p', {}, 'Todo vive en este dispositivo. Si se pierde o borras los datos del navegador, solo te salva una copia. ', cajaCarpeta('ultima')),
         h('div', { class: 'acciones' },
-          h('button', { type: 'button', class: 'boton principal', id: 'exportar', disabled: !datos.habitos.length, onclick: async () => { await exportar(); repintar(); } }, 'Exportar copia'),
+          h('button', { type: 'button', class: 'boton principal', id: 'exportar', disabled: !datos.habitos.length, onclick: unaVez(async () => { await exportar(); repintar(); }) }, 'Exportar copia'),
           h('button', { type: 'button', class: 'boton', id: 'importar', onclick: () => archivo.click() }, 'Importar copia'), archivo), cuidado),
       h('section', {}, h('h2', {}, 'Copia en una carpeta'), cajaCarpeta('ajustes')),
       pausados.length > 0 && h('section', {}, h('h2', {}, 'En pausa'), h('ul', { class: 'pausados' }, pausados.map((x) =>

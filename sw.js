@@ -1,7 +1,7 @@
 // Service worker: guarda la app para usarla sin internet y, si el navegador lo
 // permite, da el aviso de "nunca dos seguidos" con la app cerrada.
 // Al publicar cambios, sube este número: así el teléfono sabe que hay algo nuevo.
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 const CACHE = `raiz-${VERSION}`;
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/estilo.css',

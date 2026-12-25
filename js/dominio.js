@@ -1,6 +1,6 @@
 // Reglas de Raíz. Funciones puras: no tocan pantalla ni base de datos,
 // por eso se pueden probar con `npm test`.
-import { diaSemana, diferencia, esFecha, lunesDe, sumar } from './fechas.js';
+import { diaDe, diaSemana, diferencia, esFecha, lunesDe, sumar } from './fechas.js';
 
 export const ESTADOS = ['completo', 'minimo', 'no'];
 /** Cuánto hace crecer cada estado. "No hoy" no da hojas, pero sí alimenta las raíces. */
@@ -19,7 +19,7 @@ const sinPunto = (t) => t.replace(/[\s.,;]+$/, '');
 /** Quita el "Si" o "entonces" repetido: la frase ya los trae puestos. */
 export const limpiarSi = (t) => sinPunto(recortar(t).replace(/^si\s+/i, ''));
 export const limpiarEntonces = (t) => sinPunto(recortar(t).replace(/^(,\s*)?entonces\s+/i, ''));
-export const frasePlan = (h) => `Si ${h.si}, entonces ${h.entonces}.`;
+export const frasePlan = (h) => (h.si && h.entonces ? `Si ${h.si}, entonces ${h.entonces}.` : 'Todavía no tiene plan.');
 
 /** Una hora fija es mala señal cuando el horario cambia por turnos. */
 export const pareceHora = (t) =>
@@ -67,6 +67,9 @@ export const diasEn = (h, fecha) =>
   (h.horarios.findLast((x) => x.desde <= fecha) ?? h.horarios[0]).dias;
 export const esFlexible = (h, fecha) => diasEn(h, fecha) === null;
 
+/** De vez en cuando: sin días fijos y con un plazo largo. Que un día no salga no es una falta. */
+export const esOcasional = (h, fecha) => esFlexible(h, fecha) && h.umbral > 2;
+
 export const enPausa = (h, fecha) =>
   h.pausas.some((p) => p.desde <= fecha && (p.hasta === null || fecha < p.hasta));
 export const pausar = (h, hoy) => ({ ...h, pausas: [...h.pausas, { desde: hoy, hasta: null }] });
@@ -102,14 +105,17 @@ export function faltasSeguidas(h, indice, hoy, tope = 60) {
 export function aviso(h, indice, hoy) {
   if (!aplica(h, hoy) || indice.has(clave(h.id, hoy))) return null;
   const dias = faltasSeguidas(h, indice, hoy);
-  return dias >= h.umbral ? { habito: h, dias, corridos: aplica(h, sumar(hoy, -1)) && aplica(h, sumar(hoy, -2)) } : null;
+  if (dias < h.umbral) return null;
+  let falto = sumar(hoy, -1); // El último día en que tocaba: ayer, o el domingo pasado.
+  while (!aplica(h, falto)) falto = sumar(falto, -1);
+  return { habito: h, dias, falto, corridos: aplica(h, sumar(hoy, -1)) && aplica(h, sumar(hoy, -2)) };
 }
 
 export function textoAviso({ habito, dias, corridos = true }) {
   // «Van dos días» solo si fueron dos días seguidos; un hábito de domingos lleva dos semanas.
   const inicio = dias !== 2 ? `Hace días no pasas por ${habito.nombre}.`
     : corridos ? `Van dos días sin ${habito.nombre}.` : `Las dos últimas veces no salió ${habito.nombre}.`;
-  return `${inicio} Hoy basta con: ${habito.minima}.`;
+  return habito.minima ? `${inicio} Hoy basta con: ${habito.minima}.` : inicio;
 }
 
 /**
@@ -228,16 +234,20 @@ export function tendencias(habitos, indice, hoy) {
     .map((h) => {
       const ahora = cumplimiento(h, indice, sumar(hoy, -28), ayer);
       const antes = cumplimiento(h, indice, sumar(hoy, -56), sumar(hoy, -29));
-      const parte = (c) => (c.previstos ? c.cumplidos / c.previstos : 0);
+      // De un hábito ocasional no se espera un día tras otro, sino una vez por plazo.
+      const ocasional = esOcasional(h, hoy);
+      const parte = (c) => (c.previstos ? (c.cumplidos * (ocasional ? h.umbral : 1)) / c.previstos : 0);
       const comparable = antes.previstos >= 4 && ahora.previstos >= 4;
-      const cambio = comparable ? parte(ahora) - parte(antes) : 0;
+      // Con tan pocos días, uno más o uno menos es azar: hacen falta dos.
+      const claro = !ocasional || Math.abs(ahora.cumplidos - (antes.cumplidos * ahora.previstos) / antes.previstos) >= 2;
+      const cambio = comparable && claro ? parte(ahora) - parte(antes) : 0;
       const rumbo = !comparable ? 'nuevo' : cambio <= -0.15 ? 'cae' : cambio >= 0.15 ? 'sube' : 'igual';
       return { habito: h, ahora, antes, cambio, rumbo };
     })
     .sort((a, b) => a.cambio - b.cambio);
 }
 
-/** Resumen de un día para el calendario. */
+/** Resumen de un día para el calendario. Lo ocasional suma si se hizo y no resta si no. */
 export function resumenDia(habitos, indice, fecha) {
   let previstos = 0;
   let cumplidos = 0;
@@ -246,7 +256,7 @@ export function resumenDia(habitos, indice, fecha) {
     const r = indice.get(clave(h.id, fecha));
     if (r) registrados++;
     if (cumplido(r)) cumplidos++;
-    if (r || aplica(h, fecha)) previstos++;
+    if (cumplido(r) || (!esOcasional(h, fecha) && (r || aplica(h, fecha)))) previstos++;
   }
   return { previstos, cumplidos, registrados };
 }
@@ -369,6 +379,12 @@ export function leerCopia(json) {
     lineas: [...new Map(lineas.map((l) => [l.fecha, l])).values()],
     omitidos: c.registros.length - registros.length,
   };
+}
+
+/** Día en que se guardó una copia ya leída, o null si no lo dice. */
+export function diaDeCopia(json) {
+  const { exportado } = JSON.parse(json);
+  return Number.isNaN(Date.parse(exportado)) ? null : diaDe(new Date(exportado));
 }
 
 /** Une dos conjuntos de datos. Si chocan, gana lo editado más tarde. */

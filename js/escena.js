@@ -6,6 +6,11 @@ import { h, svg } from './ui.js';
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 export const contarHojas = (n) => plural(n, 'hoja', 'hojas');
+/** «12 hojas, verde». Sin hojas no hay nada seco que decir. */
+export const comoVa = ({ total, seco, pausada }) => {
+  const hojas = total ? contarHojas(total) : 'aún sin hojas';
+  return pausada ? `${hojas}, en pausa` : total ? `${hojas}, ${estadoRama(seco)}` : hojas;
+};
 
 /** Fase entre 0 y 1 (0 = nueva, 0,5 = llena), contada desde la luna nueva del 6 de enero de 2000. */
 export function faseLunar(fecha) {
@@ -52,7 +57,7 @@ function luna(ahora) {
 
 function describir(modelo, habitos) {
   const nombres = new Map(habitos.map((x) => [x.id, x.nombre]));
-  const ramas = modelo.ramas.map((r) => `${nombres.get(r.id)}: ${contarHojas(r.total)}, ${estadoRama(r.seco)}`);
+  const ramas = modelo.ramas.map((r) => `${nombres.get(r.id)}: ${comoVa(r)}`);
   const aves = modelo.visitas.map((v) => visitante(v.id).nombre);
   return `Árbol con ${contarHojas(modelo.hojas)}. ${ramas.join('. ')}${aves.length ? `. Hoy están: ${aves.join(', ')}` : ''}`;
 }

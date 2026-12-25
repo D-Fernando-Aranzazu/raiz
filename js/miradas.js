@@ -94,7 +94,7 @@ export function pareja(habitos, registros, hoy) {
 const diez = (p) => Math.round(p * 10);
 
 /** Todas las observaciones que los datos permiten sostener hoy. */
-export function observaciones({ habitos, registros }, hoy) {
+export function observaciones({ habitos, registros }, hoy, { conDia = true } = {}) {
   const lista = [];
   const hojas = registros.filter(cumplido);
   const activos = habitos.filter((h) => aplica(h, hoy) || h.creado < hoy);
@@ -106,9 +106,9 @@ export function observaciones({ habitos, registros }, hoy) {
   if (par) lista.push(`Los días que cumples ${par.a.nombre} también cumples ${par.b.nombre} en ${diez(par.con)} de cada 10. Cuando no, en ${diez(par.sin)}.`);
 
   const minimas = hojas.filter((r) => r.estado === 'minimo').length;
-  if (minimas >= 10) lista.push(`${minimas} de tus ${hojas.length} hojas son de días en que solo salió la mínima. Sin ella, esos días estarían vacíos.`);
+  if (minimas >= 10) lista.push(`${minimas} de tus ${hojas.length} hojas son mínimas. Sin esa versión no estarían en el árbol.`);
 
-  const firme = diaFirme(habitos, registros, hoy);
+  const firme = conDia && diaFirme(habitos, registros, hoy);
   if (firme) lista.push(`El ${nombreDia(firme.dia)} es cuando más te rinde. Buen día para lo que más te cuesta.`);
 
   for (const h of habitos) {

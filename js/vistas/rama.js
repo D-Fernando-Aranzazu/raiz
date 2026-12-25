@@ -1,10 +1,10 @@
 // Una rama por dentro: lo que llevas hecho, el último semestre y tus notas.
 import * as D from '../dominio.js';
 import { datos, hoy as diaActual } from '../estado.js';
-import { contarHojas, crearEscena } from '../escena.js';
+import { comoVa, crearEscena } from '../escena.js';
 import { SEMANA, fechaLarga, fechaCorta, inicialDia, lunesDe, sumar } from '../fechas.js';
 import { loHecho, regresos, totalDe } from '../miradas.js';
-import { h, icono } from '../ui.js';
+import { agregar, h, icono, llenar, mayuscula } from '../ui.js';
 import { contarTocado } from './hoy.js';
 
 const SEMANAS = 26;
@@ -22,12 +22,12 @@ export function vistaRama({ id, origen }) {
   const pausada = D.enPausa(x, hoy);
   const seco = D.sequedad(x, datos.indice, hoy);
 
-  const pie = h('p', { class: 'pie-escena', 'aria-live': 'polite' }, `${contarHojas(hojas.length)}, ${pausada ? 'en pausa' : D.estadoRama(seco)}`);
-  const escena = crearEscena({ alTocar: (cosa) => { const t = contarTocado(cosa, hoy); if (t) pie.replaceChildren(...t.filter(Boolean)); } });
+  const pie = h('p', { class: 'pie-escena', 'aria-live': 'polite' }, mayuscula(comoVa({ total: hojas.length, seco, pausada })));
+  const escena = crearEscena({ alTocar: (cosa) => { const t = contarTocado(cosa, hoy); if (t) llenar(pie, t); } });
   escena.mostrar(datos, hoy, { resaltar: x.id, sinVisitas: true });
   escena.nodo.classList.add('corta');
   escena.nodo.prepend(h('header', { class: 'cabecera' }, h('a', { class: 'redondo volver', href: origen, 'aria-label': 'Volver' }, icono('atras')), h('h1', {}, x.nombre)));
-  escena.nodo.append(pie);
+  agregar(escena.nodo, pie);
 
   const desde = `${fechaCorta(x.creado)}${x.creado.slice(0, 4) === hoy.slice(0, 4) ? '' : ` de ${x.creado.slice(0, 4)}`}`;
   const conNota = propios.filter((r) => r.nota);
@@ -39,7 +39,7 @@ export function vistaRama({ id, origen }) {
       h('div', { class: 'pantalla texto' },
         total ? h('p', { class: 'total' }, h('span', {}, 'Al menos'), ` ${total}`, h('span', {}, ` desde el ${desde}.`))
           : h('p', { class: 'nota' }, hojas.length ? `Desde el ${desde}.` : 'Esta rama espera su primera hoja.'),
-        vueltas > 0 && h('p', {}, vueltas === 1 ? 'Has vuelto una vez después de una pausa larga.' : `Has vuelto ${vueltas} veces después de una pausa larga.`),
+        vueltas > 0 && h('p', {}, vueltas === 1 ? 'Has vuelto una vez después de unos días sin pasar.' : `Has vuelto ${vueltas} veces después de unos días sin pasar.`),
         h('p', { class: 'propio plan' }, D.frasePlan(x)),
         x.porque ? h('p', { class: 'porque' }, 'Lo haces por esto: ', h('q', { class: 'propio' }, x.porque)) : null,
         h('div', { class: 'acciones' },

@@ -5,7 +5,7 @@ import { ajustar, corte, datos, hoy as diaActual, marcar } from '../estado.js';
 import { diaDe, relativa } from '../fechas.js';
 import { leerCantidad } from '../miradas.js';
 import { tocarFinal } from '../sonido.js';
-import { avisar, h, icono, svg } from '../ui.js';
+import { avisar, h, icono, llenar, mayuscula, svg } from '../ui.js';
 import { presentar } from './hoy.js';
 
 const HOJA = `<g class="abre"><path class="mitad" d="M0 0C-34-18-40-66 0-112Z"/><path class="mitad otra" d="M0 0C34-18 40-66 0-112Z"/>
@@ -25,6 +25,7 @@ export function vistaMomento({ id, ir, repintar, origen }) {
   let reloj = 0;
   let pantalla = null;
 
+  const accion = `${mayuscula(x.entonces || x.minima || x.nombre)}.`; // Una copia vieja puede venir sin plan.
   const hoja = svg(HOJA, { viewBox: '-60 -120 120 160', class: 'hoja-momento', 'aria-hidden': 'true' });
   const abrir = (p) => hoja.style.setProperty('--p', p.toFixed(4));
   const zona = h('div', { class: 'zona-momento' });
@@ -41,8 +42,8 @@ export function vistaMomento({ id, ir, repintar, origen }) {
   }
   function preparar() {
     abrir(0);
-    zona.replaceChildren(
-      h('p', { class: 'propio accion' }, `${x.entonces[0].toUpperCase()}${x.entonces.slice(1)}.`),
+    llenar(zona,
+      h('p', { class: 'propio accion' }, accion),
       h('div', { class: 'segmentos', role: 'group', 'aria-label': 'Minutos' }, opciones.map((m) => h('button', {
         type: 'button', 'aria-pressed': String(m === minutos), 'aria-label': `${m} minutos`,
         onclick: (e) => { minutos = m; for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); },
@@ -52,7 +53,7 @@ export function vistaMomento({ id, ir, repintar, origen }) {
   }
   function correr() {
     const falta = h('p', { class: 'falta', role: 'timer' });
-    zona.replaceChildren(h('p', { class: 'propio accion' }, `${x.entonces[0].toUpperCase()}${x.entonces.slice(1)}.`), falta,
+    llenar(zona, h('p', { class: 'propio accion' }, accion), falta,
       h('button', { type: 'button', class: 'boton', id: 'parar', onclick: () => terminar(false) }, 'Terminar'));
     const latido = () => {
       // Se mide contra la hora de inicio: sigue bien aunque la pantalla se apague.
@@ -93,13 +94,14 @@ export function vistaMomento({ id, ir, repintar, origen }) {
       }
       ir(dia === diaActual() ? '#hoy' : `#hoy?dia=${dia}`);
     };
-    zona.replaceChildren(
+    llenar(zona,
       h('h2', { tabindex: -1 }, completo ? 'Ya está. ¿Hasta dónde llegaste?' : '¿Hasta dónde llegaste?'),
       dia !== diaActual() && h('p', { class: 'nota' }, `Lo empezaste ${relativa(dia, diaActual())}: cuenta para ese día.`),
       h('div', { class: 'llegaste' },
         h('button', { type: 'button', class: 'boton principal', id: 'fue-completo', onclick: () => contar('completo') }, `Completo: ${x.completa}`),
         h('button', { type: 'button', class: 'boton medio', id: 'fue-minimo', onclick: () => contar('minimo') }, `Mínimo: ${x.minima}`),
-        h('button', { type: 'button', class: 'enlace suave', onclick: () => contar(null) }, 'Cerrar sin marcar')));
+        h('button', { type: 'button', class: 'enlace suave', onclick: () => contar(null) }, 'Cerrar sin marcar'),
+        !completo && p1() < 1 && h('button', { type: 'button', class: 'enlace suave', id: 'seguir', onclick: correr }, 'Seguir otro rato')));
     zona.querySelector('h2').focus({ preventScroll: true });
   }
 

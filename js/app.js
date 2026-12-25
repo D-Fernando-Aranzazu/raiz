@@ -2,7 +2,7 @@
 import { iniciar as iniciarCarpeta } from './carpeta.js';
 import { alCambiarEnOtraPestana, cargar, datos, hoy } from './estado.js';
 import { cuidarDatos, instalacion } from './sistema.js';
-import { avisar, h, icono } from './ui.js';
+import { avisar, cambiarDePantalla, h, icono, llenar } from './ui.js';
 import { aplicarTema, vistaAjustes } from './vistas/ajustes.js';
 import { vistaArbol } from './vistas/arbol.js';
 import { refrescarCarpeta } from './vistas/carpeta.js';
@@ -34,6 +34,9 @@ const ir = (destino) => {
   else location.hash = destino;
 };
 
+/** Un enlace mal escrito lleva a «ya no existe», no a una pantalla congelada. */
+const legible = (id) => { try { return decodeURIComponent(id); } catch { return id; } };
+
 /** Dibuja la pantalla actual. Con `conservar`, mantiene el foco y la posición. */
 function pintar({ conservar = false } = {}) {
   const { hash } = location;
@@ -59,17 +62,18 @@ function pintar({ conservar = false } = {}) {
 
   salir?.();
   const r = VISTAS[cual]({
-    id: decodeURIComponent(id), parametros, ir, origen, conservar,
+    id: legible(id), parametros, ir, origen, conservar,
     // Un «Deshacer» puede llegar cuando ya se está en otra pantalla: no debe vaciar un formulario.
     repintar: () => { if (location.hash === hash || !/^#(habito|momento)/.test(location.hash)) pintar({ conservar: true }); },
   });
   salir = r.alSalir ?? null;
-  vista.replaceChildren(r.nodo);
+  llenar(vista, r.nodo);
+  if (!conservar) cambiarDePantalla();
   diaPintado = hoy();
   for (const d of abiertos) document.getElementById(d)?.setAttribute('open', '');
 
   const seccion = SECCION[cual] === 'hoy' ? origen.slice(1).split('?')[0] : SECCION[cual] ?? cual;
-  document.getElementById('menu').replaceChildren(...MENU.map(([ruta2, texto]) =>
+  llenar(document.getElementById('menu'), MENU.map(([ruta2, texto]) =>
     h('a', { href: `#${ruta2}`, 'aria-current': ruta2 === seccion ? 'page' : null }, icono(ruta2), texto)));
   const titulo = vista.querySelector('h1');
   document.title = cual === 'hoy' ? 'Raíz' : `${titulo?.textContent ?? ''} | Raíz`;
@@ -145,7 +149,7 @@ try {
   pintar();
 } catch (e) {
   console.error(e);
-  vista.replaceChildren(h('div', { class: 'pantalla texto' }, h('h1', {}, 'No se pudieron abrir tus datos'),
+  llenar(vista, h('div', { class: 'pantalla texto' }, h('h1', {}, 'No se pudieron abrir tus datos'),
     h('p', {}, 'El navegador no deja usar su almacenamiento. Suele pasar en modo incógnito o sin espacio libre. Abre Raíz en una ventana normal y vuelve a intentar.')));
 }
 prepararSinInternet();

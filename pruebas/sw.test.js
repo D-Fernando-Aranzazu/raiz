@@ -20,6 +20,13 @@ test('la app no llama a ningún servicio externo', () => {
   }
 });
 
+test('las pantallas insertan con agregar() y llenar(), que descartan los vacíos', () => {
+  // append y replaceChildren pintan «false» o «null» cuando un hijo opcional no va.
+  for (const f of lista.filter((x) => x.endsWith('.js') && x !== 'js/ui.js')) {
+    assert.doesNotMatch(readFileSync(new URL(f, raiz), 'utf8'), /\.(append|replaceChildren)\(/, f);
+  }
+});
+
 test('la versión es la misma en los tres sitios', () => {
   const v = sw.match(/const VERSION = '([^']+)'/)[1];
   assert.equal(JSON.parse(readFileSync(new URL('package.json', raiz), 'utf8')).version, v);

@@ -212,3 +212,32 @@ test('al combinar gana el plan editado más tarde', () => {
   assert.equal(D.combinar({ habitos: [viejo], ...vacio }, { habitos: [nuevo], ...vacio }).habitos[0].nombre, 'Leer mejor');
   assert.equal(D.combinar({ habitos: [nuevo], ...vacio }, { habitos: [viejo], ...vacio }).habitos[0].nombre, 'Leer mejor');
 });
+
+test('un hábito ocasional que se deja se nota, y uno más o uno menos no', () => {
+  const tio = { ...habito({ dias: null, umbral: 7 }, '2026-01-05'), id: 'a' };
+  const hoy = '2026-04-06';
+  const veces = (...dias) => D.indexar(dias.map((n) => reg(F.sumar(hoy, -n))));
+  assert.equal(D.tendencias([tio], veces(30, 37, 44, 51), hoy)[0].rumbo, 'cae');
+  assert.equal(D.tendencias([tio], veces(3, 10, 17, 24, 40), hoy)[0].rumbo, 'sube');
+  assert.equal(D.tendencias([tio], veces(3, 10, 17, 30, 37, 44, 51), hoy)[0].rumbo, 'igual');
+});
+
+test('en el calendario, lo ocasional suma si se hizo y no resta si no', () => {
+  const diario = habito({ dias: null });
+  const tio = { ...habito({ dias: null, umbral: 7 }), id: 'b' };
+  const ver = (...r) => { const { previstos, cumplidos } = D.resumenDia([diario, tio], idx(...r), '2026-01-08'); return [cumplidos, previstos]; };
+  assert.deepEqual(ver(reg('2026-01-08')), [1, 1]);
+  assert.deepEqual(ver(reg('2026-01-08'), reg('2026-01-08', 'minimo', '', 'b')), [2, 2]);
+  assert.deepEqual(ver(reg('2026-01-08', 'no', '', 'b')), [0, 1]);
+});
+
+test('el aviso sabe cuál fue el último día en que tocaba', () => {
+  assert.equal(D.aviso(habito(), idx(reg('2026-01-10')), '2026-01-13').falto, '2026-01-12');
+  assert.equal(D.aviso(habito({ dias: [1, 3, 5] }), idx(reg('2026-01-05')), '2026-01-12').falto, '2026-01-09');
+});
+
+test('la copia dice de qué día es, y si no lo dice no se inventa', () => {
+  assert.equal(D.diaDeCopia(JSON.stringify({ exportado: new Date(2026, 0, 9, 22).toISOString() })), '2026-01-09');
+  assert.equal(D.diaDeCopia('{}'), null);
+  assert.equal(D.diaDeCopia('{"exportado":"ayer"}'), null);
+});

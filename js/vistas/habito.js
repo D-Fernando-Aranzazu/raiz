@@ -93,8 +93,10 @@ export function vistaHabito({ id, parametros, ir }) {
       h('p', { class: 'nota' }, enPausa ? 'Está en pausa: no avisa ni se seca.' : 'En pausa no avisa ni se seca, y sus hojas se quedan en el árbol.'));
   }
 
+  let enviado = false; // Un toque doble no debe crear el hábito dos veces.
   async function guardar(e) {
     e.preventDefault();
+    if (enviado) return;
     const f = new FormData(formulario);
     const { errores, valores } = D.validarPlan({ ...Object.fromEntries(f), dias });
     for (const el of formulario.querySelectorAll('.error')) {
@@ -104,10 +106,11 @@ export function vistaHabito({ id, parametros, ir }) {
     }
     const primero = Object.keys(errores)[0];
     if (primero) return (document.getElementById(`c-${primero}`) ?? botonesDias[0]).focus();
+    enviado = true;
     const primerHabito = !datos.habitos.length;
     await guardarHabito(actual
       ? D.editarHabito(actual, valores, hoy)
-      : D.crearHabito(valores, { id: crypto.randomUUID(), hoy, ranura: D.ranuraLibre(datos.habitos) }));
+      : D.crearHabito(valores, { id: crypto.randomUUID(), hoy, ranura: D.ranuraLibre(datos.habitos) })).catch((error) => { enviado = false; throw error; });
     if (primerHabito) cuidarDatos();
     avisar(actual ? 'Cambios guardados.' : `${valores.nombre} ya tiene su rama.`);
     ir(volver);

@@ -2,7 +2,7 @@
 import * as D from '../dominio.js';
 import { ajustar, datos, guardarRevision, hoy as diaActual } from '../estado.js';
 import { diaSemana, fechaLarga, nombreDia, nombreMes, rangoSemana, semanaDe, sumar } from '../fechas.js';
-import { avisar, h } from '../ui.js';
+import { avisar, h, mayuscula } from '../ui.js';
 
 const PREGUNTAS = [
   ['funciono', '¿Qué funcionó?', 'Aunque sea una sola cosa.'],
@@ -84,7 +84,7 @@ function resumen(semana, hoy) {
 }
 
 const listaLineas = (lineas) => h('ul', { class: 'lineas' }, lineas.map((l) =>
-  h('li', {}, h('a', { href: `#hoy?dia=${l.fecha}` }, fechaLarga(l.fecha)), h('p', { class: 'propio' }, l.texto))));
+  h('li', {}, h('a', { href: `#hoy?dia=${l.fecha}` }, mayuscula(fechaLarga(l.fecha))), h('p', { class: 'propio' }, l.texto))));
 
 /** Lo que escribiste esos días. Si es mucho, se pliega. */
 function lineasDe(semana) {
@@ -104,5 +104,5 @@ function diario(hoy) {
   }
   if (!meses.size) return null;
   return h('section', {}, h('h2', {}, 'Tus líneas'), [...meses].map(([mes, lineas]) => (mes === hoy.slice(0, 7) ? listaLineas(lineas)
-    : h('details', { class: 'plegado', id: `lineas-${mes}` }, h('summary', {}, nombreMes(mes)), listaLineas(lineas)))));
+    : h('details', { class: 'plegado', id: `lineas-${mes}` }, h('summary', {}, mayuscula(nombreMes(mes))), listaLineas(lineas)))));
 }

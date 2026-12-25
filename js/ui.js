@@ -1,5 +1,22 @@
 // Piezas pequeñas de interfaz. Todo texto entra como nodo de texto, nunca como HTML.
 
+const sinVacios = (hijos) => hijos.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false);
+/** Como append y replaceChildren, pero sin pintar «false» ni «null» cuando un hijo es opcional. */
+export const agregar = (caja, ...hijos) => caja.append(...sinVacios(hijos));
+export const llenar = (caja, ...hijos) => caja.replaceChildren(...sinVacios(hijos));
+
+export const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Un segundo toque mientras la acción corre no la repite. */
+export function unaVez(accion) {
+  let ocupada = false;
+  return async (...datos) => {
+    if (ocupada) return;
+    ocupada = true;
+    try { await accion(...datos); } finally { ocupada = false; }
+  };
+}
+
 export function h(etiqueta, props = {}, ...hijos) {
   const el = document.createElement(etiqueta);
   for (const [k, v] of Object.entries(props ?? {})) {
@@ -9,7 +26,7 @@ export function h(etiqueta, props = {}, ...hijos) {
     else if (k === 'value') el.value = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...hijos.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false));
+  agregar(el, hijos);
   return el;
 }
 
@@ -49,13 +66,27 @@ export function marca(estado) {
 }
 
 let reloj;
-/** Mensaje breve al pie, con una acción opcional. */
+let enPantalla = null;
+function quitarMensaje() {
+  clearTimeout(reloj);
+  enPantalla = null;
+  llenar(document.getElementById('mensajes'));
+}
+/** Al pasar a otra pantalla, el mensaje de la anterior no debe tapar nada. Se queda el que se
+    acaba de dar para la nueva, y los que ofrecen algo que se perdería («Deshacer»). */
+export function cambiarDePantalla() {
+  if (!enPantalla || enPantalla.sigue) return;
+  if (enPantalla.recien && performance.now() - enPantalla.cuando < 400) enPantalla.recien = false; // Acompaña un solo cambio.
+  else quitarMensaje();
+}
+/** Mensaje breve al pie, con una acción opcional. Si la acción es `pasajera`, se va al cambiar de pantalla. */
 export function avisar(texto, accion, ms = 5000) {
   const zona = document.getElementById('mensajes');
   clearTimeout(reloj);
-  zona.replaceChildren(h('div', { class: 'mensaje' }, h('span', {}, texto),
-    accion && h('button', { type: 'button', class: 'enlace', onclick: () => { zona.replaceChildren(); accion.hacer(); } }, accion.texto)));
-  if (ms) reloj = setTimeout(() => zona.replaceChildren(), ms);
+  enPantalla = { recien: true, cuando: performance.now(), sigue: !ms || Boolean(accion && !accion.pasajera) };
+  llenar(zona, h('div', { class: 'mensaje' }, h('span', {}, texto),
+    accion && h('button', { type: 'button', class: 'enlace', onclick: () => { quitarMensaje(); accion.hacer(); } }, accion.texto)));
+  if (ms) reloj = setTimeout(quitarMensaje, ms);
 }
 
 /** Pregunta con botones. Devuelve el valor elegido o null si se cierra. */
@@ -67,7 +98,7 @@ export function preguntar(titulo, cuerpo, opciones) {
         h('div', { class: 'acciones' }, opciones.map((o) =>
           h('button', { value: o.valor, class: o.principal ? 'boton principal' : 'boton' }, o.texto)))));
     d.addEventListener('close', () => { d.remove(); ok(d.returnValue || null); });
-    document.body.append(d);
+    agregar(document.body, d);
     d.showModal();
   });
 }

@@ -1,6 +1,6 @@
 // Prueba de punta a punta en Chrome real, sin dependencias: `npm run test:navegador`.
 // Usa un perfil temporal: no toca tus datos ni tu Chrome. Con --capturas guarda imágenes.
-// Son siete partes independientes que corren a la vez, cada una con su Chrome.
+// Son ocho partes independientes que corren a la vez, cada una con su Chrome.
 // Para correr una sola: node pruebas/navegador.mjs --parte=copias
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,7 +19,7 @@ if (!PARTE) {
     p.on('exit', (codigo) => { console.log(`[${parte}]\n${salida}`); ok(codigo); });
   });
   // Cuatro a la vez, las largas primero: más navegadores juntos falsean los tiempos.
-  const cola = ['pantallas', 'carpeta', 'regresos', 'flujo', 'copias', 'novedades', 'anio'];
+  const cola = ['pantallas', 'carpeta', 'regresos', 'flujo', 'detalles', 'copias', 'novedades', 'anio'];
   const codigos = [];
   await Promise.all(Array.from({ length: 4 }, async () => { while (cola.length) codigos.push(await lanzar(cola.shift())); }));
   process.exit(codigos.some(Boolean) ? 1 : 0);
@@ -84,6 +84,26 @@ oyentes.push((m) => {
 });
 for (const d of ['Page', 'Runtime', 'Log', 'ServiceWorker']) await cdp(`${d}.enable`);
 
+// Un vigía mira todo lo que se pinta en cualquier parte del recorrido, aunque dure un instante:
+// textos, lo que lee un lector de pantalla y lo escrito en los campos.
+const roturas = new Set();
+await cdp('Runtime.addBinding', { name: 'avisarRotura' });
+oyentes.push((m) => { if (m.method === 'Runtime.bindingCalled' && m.params.name === 'avisarRotura') roturas.add(m.params.payload); });
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{
+  const ROTO = /(^|[^\\p{L}\\p{N}_])(false|null)(?![\\p{L}\\p{N}_])|undefined|NaN|Invalid Date|\\[object /u;
+  const ATRIBUTOS = ['aria-label', 'aria-valuetext', 'title', 'placeholder', 'alt', 'href'];
+  const revisar = (t, donde) => { if (t && ROTO.test(t)) avisarRotura(location.hash + ' ' + donde + ': ' + t.trim().slice(0, 120)); };
+  const mirar = (n) => {
+    if (n.nodeType === 3) return revisar(n.data, 'texto');
+    if (n.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(n.tagName)) return;
+    for (const a of ATRIBUTOS) revisar(n.getAttribute(a), a);
+    if ('value' in n && typeof n.value === 'string') revisar(n.value, 'valor');
+    n.childNodes.forEach(mirar);
+  };
+  new MutationObserver((cambios) => { for (const c of cambios) { c.addedNodes.forEach(mirar); if (c.type !== 'childList') mirar(c.target); } })
+    .observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATRIBUTOS });
+}` });
+
 const js = async (codigo) => {
   const r = await cdp('Runtime.evaluate', { expression: `(async () => { ${codigo} })()`, awaitPromise: true, returnByValue: true, userGesture: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
@@ -133,7 +153,8 @@ const paso = async (nombre, f) => {
 
 try {
   await pantalla(390, 844);
-  await { flujo, copias, carpeta, pantallas, anio, novedades, regresos }[PARTE]();
+  await { flujo, copias, carpeta, pantallas, anio, novedades, regresos, detalles }[PARTE]();
+  await paso('ninguna pantalla mostró «false», «null», «undefined» ni «NaN»', async () => assert.deepEqual([...roturas], []));
   await paso('sin errores en la consola', async () => assert.deepEqual(errores, []));
 } finally {
   await cerrar();
@@ -423,7 +444,7 @@ async function novedades() {
     await foto('22-momento', 1200);
     await fijarFecha('2026-03-04T20:04:00');
     await abrir('#momento/v1');
-    assert.match(await texto('.zona-momento'), /Ya está\. ¿Hasta dónde llegaste\?/);
+    assert.equal((await texto('.zona-momento')).replace(/\s+/g, ' ').trim(), 'Ya está. ¿Hasta dónde llegaste? Completo: 50 páginas Mínimo: 2 páginas Cerrar sin marcar');
     await clic('#fue-minimo');
     await hasta(`document.querySelector('.opcion.minimo[aria-pressed=true]')`);
     assert.doesNotMatch(await texto('.lista'), /Dejaste un momento/);
@@ -683,6 +704,131 @@ async function regresos() {
 }
 
 /** La copia en una carpeta. El selector y el permiso son del sistema: se sustituyen, pero se escribe en un directorio real del navegador. */
+/** Errores que se vieron usando la app como en un día cualquiera. */
+async function detalles() {
+  const PANTALLAS = ['#hoy', '#hoy?dia=2026-12-01', '#arbol', '#arbol?ejemplo=1', '#patrones', '#patrones?ver=mes', '#revision', '#ajustes', '#cuaderno', '#habito/nuevo', '#habito/x', '#rama/x', '#momento/x'];
+  const importar = (copia) => js(`const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(JSON.stringify(copia))}], 'c.json'));
+    const i = document.querySelector('#archivo'); i.files = d.files; i.dispatchEvent(new Event('change'));`);
+  const habitos = () => js(`return (await import('./js/estado.js')).datos.habitos`);
+  const vaciar = () => js(`await (await import('./js/estado.js')).reemplazar({ habitos: [], registros: [], revisiones: [], lineas: [] });`);
+  await fijarFecha('2026-12-27T12:00:00'); // domingo
+
+  await paso('vacía, todas las pantallas dicen algo y ninguna se rompe', async () => {
+    await abrir();
+    for (const hash of PANTALLAS) {
+      await ver(hash);
+      assert.ok((await texto('h1')).trim(), hash);
+      await sinDesborde(hash);
+    }
+    await ver('#hoy');
+    await ver('#rama/%E0%A4%A');
+    assert.match(await texto('h1'), /Esa rama ya no existe/, 'un enlace roto no congela la pantalla');
+  });
+
+  await paso('el toque doble en Crear hábito crea uno solo', async () => {
+    await ver('#habito/nuevo?idea=leer');
+    await js(`const b = document.querySelector('.formulario .principal'); b.click(); b.click();`);
+    await hasta(`document.querySelector('.habito')`);
+    await espera(200);
+    assert.equal((await habitos()).length, 1);
+  });
+
+  await paso('un mensaje no se queda tapando la pantalla siguiente; «Deshacer» sí espera', async () => {
+    assert.match(await texto('#mensajes'), /ya tiene su rama/, 'se ve al llegar');
+    await espera(300);
+    await ver('#momento/' + (await habitos())[0].id);
+    assert.equal(await texto('#mensajes'), '');
+    await ver('#hoy');
+    await clic('.opcion.no');
+    await hasta(`document.querySelector('.opcion.no[aria-pressed=true]')`);
+    await espera(500);
+    await clic('.opcion.no');
+    await hasta(`document.querySelector('#mensajes button')`);
+    await espera(500);
+    await ver('#arbol');
+    assert.match(await texto('#mensajes'), /Marca borrada\. *\n*Deshacer/);
+  });
+
+  await paso('un momento se puede parar por error y seguir; al terminar deja escribir la nota', async () => {
+    const [{ id }] = await habitos();
+    await ver('#momento/' + id);
+    await clic('#empezar');
+    await hasta(`document.querySelector('#parar')`);
+    await clic('#parar');
+    assert.match(await texto('.zona-momento'), /^¿Hasta dónde llegaste\?/);
+    await clic('#seguir');
+    assert.match(await texto('.falta'), /Quedan 5 minutos/);
+    await fijarFecha('2026-12-27T12:06:00');
+    await abrir('#momento/' + id);
+    assert.equal(await js(`return document.querySelector('#seguir')`), null, 'ya terminó: no hay qué seguir');
+    await clic('#fue-completo');
+    await hasta(`document.querySelector('.opcion.completo[aria-pressed=true]')`);
+    assert.equal(await js(`return Boolean(document.querySelector('article.habito .campo-nota'))`), true);
+  });
+
+  await paso('la hoja nace en colores de hoja, sin pasar por amarillo', async () => {
+    await clic('.opcion.minimo');
+    await hasta(`document.querySelector('.hoja.nueva')`);
+    const tonos = await js(`const c = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true }); const r = []; const fin = performance.now() + 1300;
+      while (performance.now() < fin) { c.fillStyle = getComputedStyle(document.querySelector('.hoja.nueva')).fill; c.fillRect(0, 0, 1, 1); r.push([...c.getImageData(0, 0, 1, 1).data.slice(0, 3)]); await new Promise((ok) => setTimeout(ok, 30)); } return r;`);
+    assert.ok(tonos.length > 10);
+    for (const [r, g, b] of tonos) assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 80, `color chillón: ${r}, ${g}, ${b}`);
+  });
+
+  await paso('un hábito de domingos manda a marcar el domingo pasado, no ayer', async () => {
+    await vaciar();
+    await js(`const e = await import('./js/estado.js'); const D = await import('./js/dominio.js');
+      await e.guardarHabito(D.crearHabito({ nombre: 'Llamar', si: 'desayuno', entonces: 'llamo', minima: 'un audio', completa: 'una llamada', porque: '', dias: [0], umbral: 2 }, { id: 'dom', hoy: '2026-11-29', ranura: 0 }));
+      await e.marcar('dom', '2026-12-06', 'completo');`);
+    await abrir();
+    assert.match(await texto('.aviso'), /¿Sí lo hiciste\? Marcar el domingo 20 de diciembre/);
+    await clic('.aviso a');
+    await hasta(`location.hash === '#hoy?dia=2026-12-20' && document.querySelector('.opcion.no')`);
+    await clic('.opcion.no');
+    await hasta(`document.querySelector('.opcion.no[aria-pressed=true]')`);
+    await ver('#hoy');
+    assert.doesNotMatch(await texto('.aviso'), /Sí lo hiciste/, 'ya respondió ese día');
+  });
+
+  await paso('«Estuve fuera» con toque doble se deshace entero', async () => {
+    await vaciar();
+    await js(`const e = await import('./js/estado.js'); const D = await import('./js/dominio.js');
+      for (const id of ['a', 'b']) { await e.guardarHabito(D.crearHabito({ nombre: id, si: 's', entonces: 'e', minima: 'm', completa: 'c', porque: '', dias: null, umbral: 2 }, { id, hoy: '2026-12-01', ranura: id === 'a' ? 0 : 1 })); await e.marcar(id, '2026-12-10', 'completo'); }`);
+    await abrir();
+    await js(`const b = document.querySelector('#estuve-fuera'); b.click(); b.click();`);
+    await hasta(`document.querySelector('#mensajes button')`);
+    await espera(200);
+    assert.deepEqual((await habitos()).map((x) => x.pausas.length), [1, 1]);
+    await clic('#mensajes button');
+    await hasta(`document.querySelector('#estuve-fuera')`);
+    assert.deepEqual((await habitos()).map((x) => x.pausas.length), [0, 0]);
+  });
+
+  await paso('una rama que aún no da hojas no se llama seca', async () => {
+    await js(`const e = await import('./js/estado.js'); await e.marcar('b', '2026-12-10', null);`);
+    await ver('#arbol');
+    assert.match(await texto('.ramas'), /b\s+aún sin hojas/);
+    await ver('#rama/b');
+    assert.match(await texto('.pie-escena'), /^Aún sin hojas$/);
+  });
+
+  await paso('una copia sin plan abre en todas las pantallas, y no pide otra copia enseguida', async () => {
+    await vaciar();
+    await abrir('#ajustes');
+    await importar({ app: 'raiz', version: 1, exportado: '2026-12-26T15:00:00.000Z', habitos: [{ id: 'x', nombre: 'Viejo', creado: '2026-12-01' }],
+      registros: [{ habito: 'x', fecha: '2026-12-02', estado: 'completo' }] });
+    await hasta(`document.querySelector('#mensajes').textContent.includes('Copia importada')`);
+    assert.match(await texto(), /La última es del sábado 26 de diciembre de 2026/);
+    for (const hash of PANTALLAS) {
+      await ver(hash);
+      assert.ok((await texto('h1')).trim(), hash);
+    }
+    assert.match(await texto('.accion'), /^Viejo\.$/);
+    await ver('#hoy');
+    assert.doesNotMatch(await texto('.lista'), /aún no tiene copia|Si ,/);
+  });
+}
+
 async function carpeta() {
   const dir = (d) => `(await navigator.storage.getDirectory()).getDirectoryHandle('${d}', { create: true })`;
   const leerDe = (d, a = 'raiz-copia.json') => js(`try { return await (await (await (await ${dir(d)}).getFileHandle('${a}')).getFile()).text(); } catch { return ''; }`);
